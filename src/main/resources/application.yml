@@ -1,0 +1,14 @@
+server:
+  port: 8088
+
+spring:
+  application:
+    name: langchain4j
+
+
+langchain4j:
+  open-ai:
+    chat-model:
+      api-key: REDACTED_KEY
+      base-url: http://192.168.0.13:3333/v1
+      model-name: DeepSeek-V4-Flash
