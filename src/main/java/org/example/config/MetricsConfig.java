@@ -16,7 +16,7 @@ public class MetricsConfig {
 
 /*
 View the token usage metric at:
-http://localhost:8080/actuator/metrics/gen_ai.client.token.usage
+http://localhost:8088/actuator/metrics/gen_ai.client.token.usage
 Input tokens: /actuator/metrics/gen_ai.client.token.usage?tag=gen_ai.token.type:input
 Output tokens: /actuator/metrics/gen_ai.client.token.usage?tag=gen_ai.token.type:output
 */

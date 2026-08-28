@@ -1,4 +1,18 @@
 package org.example.agent;
 
-public class AgentAssistant {
+import dev.langchain4j.service.MemoryId;
+import dev.langchain4j.service.SystemMessage;
+import dev.langchain4j.service.UserMessage;
+import dev.langchain4j.service.spring.AiService;
+import reactor.core.publisher.Flux;
+
+//main agent
+@AiService(tools = "agentTools", chatMemoryProvider = "chatMemoryProvider")
+public interface AgentAssistant {
+
+    @SystemMessage(fromResource = "prompts/agent.md")
+    String chat(@MemoryId String sessionId, @UserMessage String message);
+
+    @SystemMessage(fromResource = "prompts/agent.md")
+    Flux<String> chatStream(@MemoryId String sessionId, @UserMessage String message);
 }
