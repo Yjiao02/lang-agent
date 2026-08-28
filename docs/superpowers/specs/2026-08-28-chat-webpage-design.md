@@ -1,64 +1,65 @@
-# 单文件流式对话问答网页 — 设计文档
+# Single-File Streaming Chat Webpage — Design
 
-日期：2026-08-28
-状态：待评审
+Date: 2026-08-28
+Status: Under review
 
-## 目标
+## Goal
 
-给现有 LangChain4j + Spring Boot 应用（端口 `8088`）添加一个静态对话网页，实现简单的流式问答。复用已有后端接口，**零后端改动**。
+Add a static chat webpage to the existing LangChain4j Spring Boot app (port `8088`), implementing simple streaming Q&A. Reuse the existing backend endpoints; **zero backend changes**.
 
-## 非目标
+## Non-goals
 
-- 不实现认证 / 多用户。
-- 不实现 RAG、知识图谱、MCP（属重构文档后续阶段）。
-- 不改动任何 Java 代码或现有接口。
+- No authentication / multi-user.
+- No RAG, knowledge graph, or MCP (later phases per the project's restructure doc).
+- No changes to any Java code or existing endpoints.
 
-## 架构
+## Architecture
 
-- 新增唯一文件：`src/main/resources/static/index.html`，内联 CSS + JS。
-- Spring Boot 会自动把 `static/` 下的 `index.html` 托管到根路径 `/`。
-- 复用已有接口：`GET /agent/stream?sessionId=&message=`（SSE，`text/event-stream`）。
-  - 该接口由 `AgentAssistant.chatStream(@MemoryId sessionId, @UserMessage message)` 支撑。
-  - `@MemoryId` + `ChatMemoryConfig`（`MessageWindowChatMemory`，最多 20 条）提供按 `sessionId` 隔离的对话记忆。
-  - Agent 自动具备工具能力：时间（`getCurrentTime`）、计算（`calculate`）、子智能体委派（`subagent`）。工具调用过程不展示，回复直接给出结果。
+- One new file: `src/main/resources/static/index.html`, with inline CSS + JS.
+- Spring Boot serves `static/index.html` at the root path `/`.
+- Reuse existing endpoint: `GET /agent/stream?sessionId=&message=` (SSE, `text/event-stream`).
+  - Backed by `AgentAssistant.chatStream(@MemoryId sessionId, @UserMessage message)`.
+  - `@MemoryId` + `ChatMemoryConfig` (`MessageWindowChatMemory`, up to 20 messages) provides per-`sessionId` conversation memory.
+  - Agent tools work automatically: time (`getCurrentTime`), calculation (`calculate`), subagent delegation (`subagent`). Tool calls are not narrated; replies give the result directly.
 
-## 数据流
+## Data flow
 
-1. 页面加载：`crypto.randomUUID()` 生成 `sessionId`，存入 JS 运行时变量。同标签页内所有消息复用该 id，保证上下文连续。
-2. 用户发送：`fetch('/agent/stream?sessionId=' + id + '&message=' + encodeURIComponent(text))`。
-3. 后端 `Flux<String>` 逐 token 以 SSE `data:` 事件输出。
-4. 前端用 `Response.body.getReader()` + `TextDecoder` 解析 SSE 流。解析规则：逐行读取，累积 `data:` 前缀的行；一个事件以空行结尾，把该事件内多行 `data` 用 `\n` 连接作为该步 token；空行后收到的新 `data` 视为下一 token。每个 token 追加到当前 AI 气泡，形成打字机效果。
-5. 流结束信号 = 底层 reader 返回 `done`（后端 `Flux` 完成时关闭连接）或连接异常中断；此时结束该条回复、复原输入框、恢复发送按钮。
-6. 「新对话」按钮：生成新 `sessionId`、清空消息列表与输入框。后端旧会话记忆随内存策略自然淘汰（`InMemoryChatMemoryStore`，非持久化）。
+1. On page load: `crypto.randomUUID()` generates `sessionId`, stored in a JS runtime variable. All messages in the same tab reuse it, keeping context continuous.
+2. User sends: `fetch('/agent/stream?sessionId=' + id + '&message=' + encodeURIComponent(text))`.
+3. The backend `Flux<String>` outputs one token per SSE `data:` event.
+4. The frontend parses the SSE stream with `Response.body.getReader()` + `TextDecoder`. Parsing rules: read line by line, accumulate `data:` lines; an event ends at a blank line; join multiple `data:` lines within an event with `\n` as that step's token; a blank line followed by a new `data:` starts the next token. Each token is appended to the current AI bubble for the typewriter effect.
+5. End-of-stream signal = the underlying reader returns `done` (the backend `Flux` closes the connection on completion) or the connection aborts abnormally; then the reply finishes and the input/button are re-enabled.
+6. "New Chat" button: generate a new `sessionId`, clear the message list and input. The backend's old session memory is naturally evicted by in-memory policy (`InMemoryChatMemoryStore`, non-persistent).
 
 ## UI
 
-- 顶部标题栏 + 「新对话」按钮。
-- 中间消息列表：
-  - 用户消息：右侧气泡（深色）。
-  - AI 消息：左侧气泡（浅色）。
-- 底部输入框（textarea）+ 发送按钮。
-  - `Enter` 发送；`Shift+Enter` 换行。
-- 简洁深色主题，无外部框架 / CDN 依赖。
+- Top title bar + "New Chat" button.
+- Middle message list:
+  - User messages: right-aligned bubble (dark).
+  - AI messages: left-aligned bubble (light).
+- Bottom input (textarea) + send button.
+  - `Enter` sends; `Shift+Enter` inserts a newline.
+- Clean dark theme, no external frameworks / CDN dependencies.
+- All UI copy in English.
 
-## 错误处理
+## Error handling
 
-- `fetch` 非 2xx 或网络错误 → 在当前 AI 气泡内显示错误提示，不静默吞掉。
-- 空输入不发送。
-- 发送进行中禁用发送按钮，防止重复提交。
-- 流式解析中出现异常同样走错误提示路径。
+- Non-2xx fetch or network error → show an error message inside the current AI bubble; do not silently swallow.
+- Empty input does not send.
+- Disable the send button while sending to prevent duplicate submits.
+- Parsing exceptions follow the same error path.
 
-## 会话记忆说明
+## Session memory notes
 
-- 记忆按 `sessionId` 存于后端内存（`MessageWindowChatMemory`，窗口 20 条）。
-- 浏览器刷新后若沿用同一 `sessionId` 仍可续聊；本页会保留 JS 中的 `sessionId` 仅在页面关闭前有效（刷新会重新 `randomUUID`），点「新对话」才显式清空。
-- 服务重启后内存记忆丢失（属既有后端行为，非本设计解决）。
+- Memory is stored in backend memory keyed by `sessionId` (`MessageWindowChatMemory`, window of 20).
+- A browser refresh regenerates the `sessionId` via `randomUUID()`, so context is not persisted across reloads in this page. Explicitly clicking "New Chat" clears it.
+- Restarting the service loses in-memory memory (existing backend behavior, not addressed here).
 
-## 验证
+## Verification
 
-1. `mvn spring-boot:run` 启动（端口 `8088`）。
-2. 浏览器打开 `http://localhost:8088/`。
-3. 发送「现在是什么时间？」，确认打字机效果且返回服务器时间（验证工具调用）。
-4. 发送「1+2*3 等于多少？」，确认返回 `7.0`（验证计算工具）。
-5. 发送「我刚才问的第一个问题是什么？」，确认能引用上一条内容（验证会话记忆）。
-6. 点击「新对话」后重复第 5 问，确认记忆已清空。
+1. `mvn spring-boot:run` (port `8088`).
+2. Open `http://localhost:8088/` in a browser.
+3. Send "What time is it now?", confirm a typewriter effect and a server-time reply (verifies tool usage).
+4. Send "What is 1+2*3?", confirm `7.0` (verifies the calculation tool).
+5. Send "What was my first question?", confirm it can reference the earlier content (verifies session memory).
+6. Click "New Chat" and repeat item 5, confirm memory was cleared.
