@@ -1,0 +1,23 @@
+# Milvus single-node for langchain4j RAG
+
+The langchain4j Milvus store needs a real Milvus server; there is no embedded "Milvus Lite" for Java.
+Use this when you switch `rag.store: milvus`.
+
+## Start
+docker-compose -f docker-compose.milvus.yml up -d
+# wait for log: "proxy listening" / healthy
+docker-compose -f docker-compose.milvus.yml ps
+
+## Configure
+In `application.yml`:
+```yaml
+rag:
+  store: milvus
+  milvus-host: localhost
+  milvus-port: 19530
+  collection-name: rag_collection
+  dimension: <embedding-model-output-dim>   # MUST match your embedding model
+```
+
+## Stop
+docker-compose -f docker-compose.milvus.yml down

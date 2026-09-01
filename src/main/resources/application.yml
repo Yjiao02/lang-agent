@@ -5,14 +5,33 @@ spring:
   application:
     name: langchain4j
 
-
 langchain4j:
   open-ai:
     chat-model:
-      api-key: REDACTED_KEY
-      base-url: http://192.168.0.13:3333/v1
+      api-key:
+      base-url:
       model-name: DeepSeek-V4-Flash
     streaming-chat-model:
-      api-key: REDACTED_KEY
-      base-url: http://192.168.0.13:3333/v1
+      api-key:
+      base-url:
       model-name: DeepSeek-V4-Flash
+    embedding-model:
+      # Point this at whatever serves /embeddings for you. The DeepSeek relay
+      # above only works if it exposes an embeddings endpoint; otherwise swap
+      # base-url to an OpenAI-compatible embedding provider added by you.
+      api-key:
+      base-url:
+      model-name: text-embedding-3-small
+  rag:
+    retrieval:
+      max-results: 5
+      min-score: 0.5
+
+# RAG document source + vector store. Embedded by default (no server).
+rag:
+  store: in-memory            # in-memory (embedded) | milvus (needs a running Milvus)
+  documents-path: docs
+  milvus-host: localhost
+  milvus-port: 19530
+  collection-name: rag_collection
+  dimension: 1536             # must match the embedding model's output dim when store=milvus
