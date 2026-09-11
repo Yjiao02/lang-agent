@@ -1,23 +1,56 @@
-# Milvus single-node for langchain4j RAG
+services:
+  etcd:
+    image: quay.io/coreos/etcd:v3.5.14
+    environment:
+      - ETCD_AUTO_COMPACTION_MODE=revision
+      - ETCD_AUTO_COMPACTION_RETENTION=1000
+      - ETCD_QUOTA_BACKEND_BYTES=4294967296
+      - ETCD_SNAPSHOT_COUNT=50000
+    command: etcd -advertise-client-urls=http://etcd:2379 -listen-client-urls http://0.0.0.0:2379 --data-dir /etcd
+    volumes:
+      - ./milvus-data/etcd:/etcd
+    healthcheck:
+      test: ["CMD", "etcdctl", "endpoint", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
-The langchain4j Milvus store needs a real Milvus server; there is no embedded "Milvus Lite" for Java.
-Use this when you switch `rag.store: milvus`.
+  minio:
+    image: minio/minio:RELEASE.2023-03-20T20-16-18Z
+    environment:
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin
+    command: minio server /minio_data
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - ./milvus-data/minio:/minio_data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
-## Start
-docker-compose -f docker-compose.milvus.yml up -d
-# wait for log: "proxy listening" / healthy
-docker-compose -f docker-compose.milvus.yml ps
-
-## Configure
-In `application.yml`:
-```yaml
-rag:
-  store: milvus
-  milvus-host: localhost
-  milvus-port: 19530
-  collection-name: rag_collection
-  dimension: <embedding-model-output-dim>   # MUST match your embedding model
-```
-
-## Stop
-docker-compose -f docker-compose.milvus.yml down
+  milvus:
+    image: milvusdb/milvus:v2.5.5
+    command: ["milvus", "run", "standalone"]
+    environment:
+      ETCD_ENDPOINTS: etcd:2379
+      MINIO_ADDRESS: minio:9000
+    ports:
+      - "19530:19530"
+      - "9091:9091"
+    volumes:
+      - ./milvus-data/milvus:/var/lib/milvus
+    depends_on:
+      etcd:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9091/healthz"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 10
