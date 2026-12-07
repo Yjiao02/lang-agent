@@ -23,4 +23,19 @@ class NameNormalizerTest {
         assertNotEquals(NameNormalizer.key("molecule", "DiploPhos"),
                 NameNormalizer.key("molecule", "dppb"));
     }
+
+    @Test
+    void scopesPaperLocalLabels() {
+        assertEquals("molecule:doi:x#1a", NameNormalizer.moleculeKey("doi:x", "1a"));
+        assertNotEquals(NameNormalizer.moleculeKey("doi:x", "1a"),
+                NameNormalizer.moleculeKey("doi:y", "1a"));
+        assertEquals("molecule:doi:x#l24", NameNormalizer.moleculeKey("doi:x", "L24"));
+    }
+
+    @Test
+    void keepsWellKnownCompoundsGlobal() {
+        assertEquals("molecule:diplophos", NameNormalizer.moleculeKey("doi:x", "DiploPhos"));
+        assertEquals("molecule:k3po4", NameNormalizer.moleculeKey("doi:x", "K3PO4"));
+        assertEquals("molecule:ni(cod)2", NameNormalizer.moleculeKey("doi:x", "Ni(COD)2"));
+    }
 }

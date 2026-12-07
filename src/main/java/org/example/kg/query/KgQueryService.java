@@ -83,8 +83,10 @@ public class KgQueryService {
         return view;
     }
 
-    public Map<String, Object> compoundExperiments(String name) {
-        String moleculeId = "Molecule|" + NameNormalizer.key("molecule", name);
+    public Map<String, Object> compoundExperiments(String name, String paperId) {
+        String moleculeId = paperId != null && !paperId.isBlank()
+                ? "Molecule|" + NameNormalizer.moleculeKey(paperId, name)
+                : "Molecule|" + NameNormalizer.key("molecule", name);
         List<Map<String, Object>> rows = new ArrayList<>();
         java.util.Set<String> seen = new java.util.LinkedHashSet<>();
         for (KgEdge edge : store.edgesTo(moleculeId)) {
@@ -104,6 +106,10 @@ public class KgQueryService {
         }
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("compound", name);
+        view.put("paperId", paperId);
+        if (rows.isEmpty() && paperId == null && NameNormalizer.isLocalLabel(name)) {
+            view.put("note", "paper-local label; pass paperId to scope it");
+        }
         view.put("experiments", rows);
         return view;
     }

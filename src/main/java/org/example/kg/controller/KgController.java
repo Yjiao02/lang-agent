@@ -64,8 +64,9 @@ public class KgController {
     }
 
     @GetMapping("/compound")
-    public Map<String, Object> compound(@RequestParam String name) {
-        return queries.compoundExperiments(name);
+    public Map<String, Object> compound(@RequestParam String name,
+                                        @RequestParam(required = false) String paperId) {
+        return queries.compoundExperiments(name, paperId);
     }
 
     @GetMapping("/reaction-type")

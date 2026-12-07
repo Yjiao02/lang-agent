@@ -71,13 +71,13 @@ public class PaperAssembler {
                 edges.add(KgEdge.of(experimentNode, "HAS_TYPE", "ReactionType|" + typeKey));
             }
 
-            addRole(nodes, edges, experimentNode, "SUBSTRATE", experiment.substrate());
-            addRole(nodes, edges, experimentNode, "PRODUCT", experiment.product());
-            addRole(nodes, edges, experimentNode, "CATALYST", experiment.catalyst());
-            addRole(nodes, edges, experimentNode, "LIGAND", experiment.ligand());
-            addRole(nodes, edges, experimentNode, "BASE", experiment.base());
-            addRole(nodes, edges, experimentNode, "SOLVENT", experiment.solvent());
-            addRole(nodes, edges, experimentNode, "ADDITIVE", experiment.additive());
+            addRole(nodes, edges, paperId, experimentNode, "SUBSTRATE", experiment.substrate());
+            addRole(nodes, edges, paperId, experimentNode, "PRODUCT", experiment.product());
+            addRole(nodes, edges, paperId, experimentNode, "CATALYST", experiment.catalyst());
+            addRole(nodes, edges, paperId, experimentNode, "LIGAND", experiment.ligand());
+            addRole(nodes, edges, paperId, experimentNode, "BASE", experiment.base());
+            addRole(nodes, edges, paperId, experimentNode, "SOLVENT", experiment.solvent());
+            addRole(nodes, edges, paperId, experimentNode, "ADDITIVE", experiment.additive());
 
             Evidence evidence = experiment.evidence();
             if (evidence != null) {
@@ -106,8 +106,10 @@ public class PaperAssembler {
 
             if (notBlank(contribution.aboutName())) {
                 String label = aboutLabel(contribution.aboutKind());
-                String prefix = aboutPrefix(contribution.aboutKind());
-                String targetKey = NameNormalizer.key(prefix, contribution.aboutName());
+                String targetKey = "MOLECULE".equals(contribution.aboutKind())
+                        ? NameNormalizer.moleculeKey(paperId, contribution.aboutName())
+                        : NameNormalizer.key(aboutPrefix(contribution.aboutKind()),
+                                contribution.aboutName());
                 nodes.add(KgNode.of(label, targetKey, map(
                         "name", contribution.aboutName().strip(),
                         "definition", contribution.aboutDefinition())));
@@ -136,12 +138,12 @@ public class PaperAssembler {
         return new KgBatch(nodes, edges);
     }
 
-    private static void addRole(List<KgNode> nodes, List<KgEdge> edges,
+    private static void addRole(List<KgNode> nodes, List<KgEdge> edges, String paperId,
                                 String experimentNode, String role, String value) {
         if (!notBlank(value)) {
             return;
         }
-        String moleculeKey = NameNormalizer.key("molecule", value);
+        String moleculeKey = NameNormalizer.moleculeKey(paperId, value);
         nodes.add(KgNode.of("Molecule", moleculeKey, map("name", value.strip())));
         edges.add(KgEdge.of(experimentNode, "HAS_ROLE", "Molecule|" + moleculeKey, map("role", role)));
     }

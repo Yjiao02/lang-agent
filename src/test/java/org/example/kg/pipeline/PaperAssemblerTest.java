@@ -46,6 +46,7 @@ class PaperAssemblerTest {
         assertTrue(ids.contains("Experiment|doi:10.1021/acscatal.6c05422#E1"));
         assertTrue(ids.contains("Contribution|doi:10.1021/acscatal.6c05422#C1"));
         assertTrue(ids.contains("Molecule|molecule:diplophos"));
+        assertTrue(ids.contains("Molecule|molecule:doi:10.1021/acscatal.6c05422#1a"));
         assertTrue(ids.contains("ReactionType|rt:ni-catalyzed suzuki-miyaura coupling"));
 
         assertEquals(1, batch.edges().stream()
