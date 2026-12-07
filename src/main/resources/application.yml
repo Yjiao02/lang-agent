@@ -8,13 +8,13 @@ spring:
 langchain4j:
   open-ai:
     chat-model:
-      api-key:
-      base-url:
-      model-name: DeepSeek-V4-Flash
+      api-key: ${OPENAI_API_KEY:}
+      base-url: ${OPENAI_BASE_URL:}
+      model-name: Hy4-Flash
     streaming-chat-model:
-      api-key:
-      base-url:
-      model-name: DeepSeek-V4-Flash
+      api-key: ${OPENAI_API_KEY:}
+      base-url: ${OPENAI_BASE_URL:}
+      model-name: Hy4-Flash
     embedding-model:
       # Point this at whatever serves /embeddings for you. The DeepSeek relay
       # above only works if it exposes an embeddings endpoint; otherwise swap
@@ -35,3 +35,12 @@ rag:
   milvus-port: 19530
   collection-name: rag_collection
   dimension: 1536             # must match the embedding model's output dim when store=milvus
+
+# Literature knowledge graph (kg v0).
+kg:
+  literature-path: literature
+  store-path: data/kg/graph.json
+  cache-path: data/kg/cache
+  gold-path: data/gold/experiments.jsonl
+  max-pages: 10
+  min-confidence: 0.5

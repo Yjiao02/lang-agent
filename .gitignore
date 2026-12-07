@@ -5,6 +5,10 @@ target/
 .kotlin
 docs/
 
+# KG local corpus and runtime data (gold set under data/gold stays tracked)
+literature/
+data/kg/
+
 ### IntelliJ IDEA ###
 .idea/modules.xml
 .idea/jarRepositories.xml
