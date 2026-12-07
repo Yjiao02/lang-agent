@@ -24,7 +24,7 @@ import java.util.function.Function;
  */
 public class LlmExtractionClient {
 
-    private static final String PROMPT_VERSION = "v1";
+    private static final String PROMPT_VERSION = "v3";
     private static final int MAX_PAGE_CHARS = 7000;
 
     private final MetadataAgent metadataAgent;

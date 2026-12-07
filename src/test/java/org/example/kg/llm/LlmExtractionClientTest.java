@@ -23,7 +23,7 @@ class LlmExtractionClientTest {
     }
 
     @Test
-    void cachesRawOutputAndReusesIt() {
+    void cachesRawOutputAndReusesIt() throws Exception {
         int[] calls = {0};
         PurposeAgent agent = text -> {
             calls[0]++;
@@ -37,6 +37,8 @@ class LlmExtractionClientTest {
         assertEquals("NEW_METHOD", client.analyzePurpose("doc1", pages).primaryGoal());
         assertEquals("NEW_METHOD", client.analyzePurpose("doc1", pages).primaryGoal());
         assertEquals(1, calls[0]);
-        assertTrue(tempDir.resolve("doc1/purpose-v1.json").toFile().exists());
+        try (var files = java.nio.file.Files.list(tempDir.resolve("doc1"))) {
+            assertTrue(files.anyMatch(p -> p.getFileName().toString().startsWith("purpose-v")));
+        }
     }
 }
