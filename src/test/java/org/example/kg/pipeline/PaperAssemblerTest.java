@@ -1,0 +1,62 @@
+package org.example.kg.pipeline;
+
+import org.example.kg.model.Evidence;
+import org.example.kg.model.ExtractedContribution;
+import org.example.kg.model.ExtractedExperiment;
+import org.example.kg.model.KgBatch;
+import org.example.kg.model.KgNode;
+import org.example.kg.model.PaperMeta;
+import org.example.kg.model.PaperProfile;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class PaperAssemblerTest {
+
+    private final PaperAssembler assembler = new PaperAssembler();
+
+    @Test
+    void buildsPaperExperimentAndContributionSubgraph() {
+        PaperMeta meta = new PaperMeta("DiploPhos paper", List.of("A. Author", "B. Author"),
+                "ACS Catal.", 2026, "10.1021/acscatal.6c05422");
+        PaperProfile profile = new PaperProfile("RESEARCH", "NEW_ENTITY", List.of(), List.of(), 0.9, "");
+        ExtractedExperiment experiment = new ExtractedExperiment("E1",
+                "Ni-catalyzed Suzuki-Miyaura coupling", "1a", "1a",
+                "(TMEDA)Ni(o-Tol)Cl", "DiploPhos", "K3PO4", "2-MeTHF/H2O", null,
+                70.0, 20.0, 87.0, null, "POSITIVE",
+                new Evidence(4, "RESULTS AND DISCUSSION", "gave the desired product 1a in 87% yield"));
+        ExtractedContribution contribution = new ExtractedContribution("C1", "NEW_ENTITY",
+                "DiploPhos is a hemilabile bisphosphine", "MOLECULE", "DiploPhos",
+                "hemilabile bisphosphine ligand", List.of("E1"),
+                new Evidence(1, "ABSTRACT", "DiploPhos, that outperforms state-of-the-art ligands"));
+
+        KgBatch batch = assembler.assemble("doi:10.1021/acscatal.6c05422", meta, profile,
+                List.of(experiment), List.of(contribution),
+                Map.of(4, "the coupling gave the desired product 1a in 87% yield",
+                        1, "Here we report DiploPhos, that outperforms state-of-the-art ligands"));
+
+        Set<String> ids = batch.nodes().stream().map(KgNode::id).collect(Collectors.toSet());
+        assertTrue(ids.contains("Paper|doi:10.1021/acscatal.6c05422"));
+        assertTrue(ids.contains("Experiment|doi:10.1021/acscatal.6c05422#E1"));
+        assertTrue(ids.contains("Contribution|doi:10.1021/acscatal.6c05422#C1"));
+        assertTrue(ids.contains("Molecule|molecule:diplophos"));
+        assertTrue(ids.contains("ReactionType|rt:ni-catalyzed suzuki-miyaura coupling"));
+
+        assertEquals(1, batch.edges().stream()
+                .filter(e -> e.type().equals("HAS_ROLE") && e.props().get("role").equals("LIGAND"))
+                .count());
+        assertEquals(1, batch.edges().stream()
+                .filter(e -> e.type().equals("ABOUT"))
+                .count());
+        assertTrue(batch.edges().stream().anyMatch(e -> e.type().equals("PROPOSES")));
+        assertTrue(batch.nodes().stream()
+                .filter(n -> n.label().equals("Evidence"))
+                .allMatch(n -> Boolean.TRUE.equals(n.props().get("validated"))));
+    }
+}
