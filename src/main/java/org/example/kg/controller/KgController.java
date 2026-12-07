@@ -1,6 +1,7 @@
 package org.example.kg.controller;
 
 import org.example.kg.config.KgProperties;
+import org.example.kg.eval.KgEvalService;
 import org.example.kg.pipeline.KgIngestionService;
 import org.example.kg.pipeline.KgJobRegistry;
 import org.example.kg.query.GraphViewService;
@@ -11,6 +12,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.Map;
 
 @RestController
@@ -21,17 +24,20 @@ public class KgController {
     private final KgJobRegistry jobs;
     private final KgQueryService queries;
     private final GraphViewService graphView;
+    private final KgEvalService eval;
     private final KgProperties props;
 
     public KgController(KgIngestionService ingestion,
                         KgJobRegistry jobs,
                         KgQueryService queries,
                         GraphViewService graphView,
+                        KgEvalService eval,
                         KgProperties props) {
         this.ingestion = ingestion;
         this.jobs = jobs;
         this.queries = queries;
         this.graphView = graphView;
+        this.eval = eval;
         this.props = props;
     }
 
@@ -76,5 +82,11 @@ public class KgController {
     @GetMapping("/stats")
     public Map<String, Object> stats() {
         return queries.stats();
+    }
+
+    @PostMapping("/eval")
+    public Map<String, Object> evaluate(@RequestParam(required = false) String goldPath) throws IOException {
+        String target = goldPath == null || goldPath.isBlank() ? props.goldPath() : goldPath;
+        return eval.evaluate(Path.of(target));
     }
 }
