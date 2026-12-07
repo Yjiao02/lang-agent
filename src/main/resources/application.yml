@@ -16,11 +16,11 @@ langchain4j:
       base-url: ${OPENAI_BASE_URL:}
       model-name: Hy4-Flash
     embedding-model:
-      # Point this at whatever serves /embeddings for you. The DeepSeek relay
-      # above only works if it exposes an embeddings endpoint; otherwise swap
-      # base-url to an OpenAI-compatible embedding provider added by you.
-      api-key:
-      base-url:
+      # The relay may not expose /embeddings; RAG startup ingestion is guarded
+      # and only logs a warning when this fails. Reuse the chat endpoint so the
+      # model bean can be constructed with a non-blank base URL.
+      api-key: ${OPENAI_API_KEY:}
+      base-url: ${OPENAI_BASE_URL:}
       model-name: text-embedding-3-small
   rag:
     retrieval:

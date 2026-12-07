@@ -1,0 +1,67 @@
+package org.example.kg.config;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.service.AiServices;
+import org.example.kg.llm.ContributionAgent;
+import org.example.kg.llm.ExperimentAgent;
+import org.example.kg.llm.JsonExtractor;
+import org.example.kg.llm.LlmExtractionClient;
+import org.example.kg.llm.MetadataAgent;
+import org.example.kg.llm.PurposeAgent;
+import org.example.kg.parse.PdfPageLoader;
+import org.example.kg.pipeline.PaperAssembler;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+@Configuration
+@EnableConfigurationProperties(KgProperties.class)
+public class KgConfiguration {
+
+    @Bean
+    PdfPageLoader pdfPageLoader() {
+        return new PdfPageLoader();
+    }
+
+    @Bean
+    JsonExtractor jsonExtractor(ObjectMapper objectMapper) {
+        return new JsonExtractor(objectMapper);
+    }
+
+    @Bean
+    PaperAssembler paperAssembler() {
+        return new PaperAssembler();
+    }
+
+    @Bean
+    MetadataAgent metadataAgent(ChatModel chatModel) {
+        return AiServices.builder(MetadataAgent.class).chatModel(chatModel).build();
+    }
+
+    @Bean
+    PurposeAgent purposeAgent(ChatModel chatModel) {
+        return AiServices.builder(PurposeAgent.class).chatModel(chatModel).build();
+    }
+
+    @Bean
+    ExperimentAgent experimentAgent(ChatModel chatModel) {
+        return AiServices.builder(ExperimentAgent.class).chatModel(chatModel).build();
+    }
+
+    @Bean
+    ContributionAgent contributionAgent(ChatModel chatModel) {
+        return AiServices.builder(ContributionAgent.class).chatModel(chatModel).build();
+    }
+
+    @Bean
+    LlmExtractionClient llmExtractionClient(MetadataAgent metadataAgent,
+                                            PurposeAgent purposeAgent,
+                                            ExperimentAgent experimentAgent,
+                                            ContributionAgent contributionAgent,
+                                            JsonExtractor jsonExtractor,
+                                            KgProperties props) {
+        return new LlmExtractionClient(metadataAgent, purposeAgent, experimentAgent,
+                contributionAgent, jsonExtractor, props, props.maxPages());
+    }
+}
