@@ -3,25 +3,37 @@ package org.example.kg.pipeline;
 import org.example.kg.model.Evidence;
 import org.example.kg.model.ExtractedContribution;
 import org.example.kg.model.ExtractedExperiment;
+import org.example.kg.model.ExtractedProblem;
+import org.example.kg.model.ExtractedTechnique;
+import org.example.kg.model.InsightLink;
 import org.example.kg.model.KgBatch;
 import org.example.kg.model.KgEdge;
 import org.example.kg.model.KgNode;
+import org.example.kg.model.PaperInsights;
 import org.example.kg.model.PaperMeta;
 import org.example.kg.model.PaperProfile;
 import org.example.kg.validate.EvidenceValidator;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
- * Chemistry-content graph: experiments, molecules, reaction types, methods,
- * concepts, contributions and their evidence. The Paper node here is only a
- * projection (id/title/year) so the graph is self-sufficient for display;
- * authors and venue live in the bibliographic graph.
+ * Chemistry-content graph, including the idea layer: experiments, molecules,
+ * reaction types (with families), methods, concepts, problems, techniques,
+ * contributions and evidence.
+ *
+ * <p>Idea-layer links are only accepted when both endpoints resolve to a node
+ * that exists in this paper's batch. Unknown names are dropped rather than
+ * silently creating nodes, so the model cannot invent entities.</p>
  */
 public class ChemAssembler {
+
+    private static final Set<String> ALLOWED_LINK_RELATIONS = Set.of(
+            "EXPLAINS", "GUIDES", "IMPLEMENTS", "SUPPORTED_BY", "SOLVES", "BLOCKS");
 
     private final ReactionTypeNormalizer reactionTypes;
 
@@ -34,9 +46,15 @@ public class ChemAssembler {
                             PaperProfile profile,
                             List<ExtractedExperiment> experiments,
                             List<ExtractedContribution> contributions,
+                            PaperInsights insights,
                             Map<Integer, String> pageTexts) {
         List<KgNode> nodes = new ArrayList<>();
         List<KgEdge> edges = new ArrayList<>();
+
+        Map<String, String> reactionKeyByName = new LinkedHashMap<>();
+        Map<String, String> conceptKeyByName = new LinkedHashMap<>();
+        Map<String, String> methodKeyByName = new LinkedHashMap<>();
+        Set<String> experimentIds = new LinkedHashSet<>();
 
         String paperNode = "Paper|" + paperId;
         nodes.add(KgNode.of("Paper", paperId, map(
@@ -52,6 +70,7 @@ public class ChemAssembler {
             String localId = notBlank(experiment.localId()) ? experiment.localId() : "E" + counter;
             String experimentKey = paperId + "#" + localId;
             String experimentNode = "Experiment|" + experimentKey;
+            experimentIds.add(experimentNode);
             nodes.add(KgNode.of("Experiment", experimentKey, map(
                     "yieldPct", experiment.yieldPct(),
                     "eePct", experiment.eePct(),
@@ -62,6 +81,7 @@ public class ChemAssembler {
 
             reactionTypes.sanitize(experiment.reactionType()).ifPresent(typeName -> {
                 String typeKey = NameNormalizer.key("rt", typeName);
+                reactionKeyByName.put(NameNormalizer.normalize(typeName), typeKey);
                 nodes.add(KgNode.of("ReactionType", typeKey, map("name", typeName)));
                 edges.add(KgEdge.of(experimentNode, "HAS_TYPE", "ReactionType|" + typeKey));
 
@@ -120,16 +140,27 @@ public class ChemAssembler {
                         "definition", contribution.aboutDefinition())));
                 edges.add(KgEdge.of(contributionNode, "ABOUT", label + "|" + targetKey));
 
-                if ("REACTION_TYPE".equals(contribution.aboutKind())) {
-                    reactionTypes.familyOf(contribution.aboutName()).ifPresent(family -> {
-                        String familyKey = NameNormalizer.key("rt", family);
-                        if (!familyKey.equals(targetKey)) {
-                            nodes.add(KgNode.of("ReactionType", familyKey,
-                                    map("name", family, "family", true)));
-                            edges.add(KgEdge.of("ReactionType|" + targetKey,
-                                    "SPECIALIZES", "ReactionType|" + familyKey));
-                        }
-                    });
+                switch (contribution.aboutKind() == null ? "" : contribution.aboutKind()) {
+                    case "CONCEPT" -> conceptKeyByName.put(
+                            NameNormalizer.normalize(contribution.aboutName()), targetKey);
+                    case "METHOD" -> methodKeyByName.put(
+                            NameNormalizer.normalize(contribution.aboutName()), targetKey);
+                    case "REACTION_TYPE" -> {
+                        reactionKeyByName.put(
+                                NameNormalizer.normalize(contribution.aboutName()), targetKey);
+                        reactionTypes.familyOf(contribution.aboutName()).ifPresent(family -> {
+                            String familyKey = NameNormalizer.key("rt", family);
+                            if (!familyKey.equals(targetKey)) {
+                                nodes.add(KgNode.of("ReactionType", familyKey,
+                                        map("name", family, "family", true)));
+                                edges.add(KgEdge.of("ReactionType|" + targetKey,
+                                        "SPECIALIZES", "ReactionType|" + familyKey));
+                            }
+                        });
+                    }
+                    default -> {
+                        // MOLECULE: no idea-layer links
+                    }
                 }
             }
 
@@ -152,7 +183,115 @@ public class ChemAssembler {
             }
         }
 
+        applyInsights(nodes, edges, paperNode, paperId, insights, pageTexts,
+                reactionKeyByName, conceptKeyByName, methodKeyByName, experimentIds);
+
         return new KgBatch(nodes, edges);
+    }
+
+    private void applyInsights(List<KgNode> nodes,
+                               List<KgEdge> edges,
+                               String paperNode,
+                               String paperId,
+                               PaperInsights insights,
+                               Map<Integer, String> pageTexts,
+                               Map<String, String> reactionKeyByName,
+                               Map<String, String> conceptKeyByName,
+                               Map<String, String> methodKeyByName,
+                               Set<String> experimentIds) {
+        if (insights == null) {
+            return;
+        }
+
+        Map<String, String> problemKeyByName = new LinkedHashMap<>();
+        for (ExtractedProblem problem : insights.problems()) {
+            if (!notBlank(problem.name())) {
+                continue;
+            }
+            String key = NameNormalizer.key("problem", problem.name());
+            boolean validated = problem.evidence() != null && EvidenceValidator.quoteLocatable(
+                    problem.evidence().quote(), pageTexts.getOrDefault(problem.evidence().page(), ""));
+            nodes.add(KgNode.of("Problem", key, map(
+                    "name", problem.name().strip(),
+                    "description", problem.description(),
+                    "status", problem.status(),
+                    "validated", validated,
+                    "page", problem.evidence() == null ? null : problem.evidence().page())));
+            edges.add(KgEdge.of(paperNode, "ADDRESSES", "Problem|" + key));
+            problemKeyByName.put(NameNormalizer.normalize(problem.name()), key);
+        }
+
+        Map<String, String> techniqueKeyByName = new LinkedHashMap<>();
+        for (ExtractedTechnique technique : insights.techniques()) {
+            if (!notBlank(technique.name())) {
+                continue;
+            }
+            String cleaned = cleanTechnique(technique.name());
+            String key = NameNormalizer.key("technique", cleaned);
+            nodes.add(KgNode.of("Technique", key, map(
+                    "name", cleaned,
+                    "category", technique.category())));
+            edges.add(KgEdge.of(paperNode, "USES_TECHNIQUE", "Technique|" + key));
+            techniqueKeyByName.put(NameNormalizer.normalize(cleaned), key);
+        }
+
+        for (InsightLink link : insights.links()) {
+            String relation = link.relation() == null ? "" : link.relation().toUpperCase();
+            if (!ALLOWED_LINK_RELATIONS.contains(relation)) {
+                continue;
+            }
+            String from = resolve(link.fromKind(), link.fromName(), paperId,
+                    reactionKeyByName, conceptKeyByName, methodKeyByName,
+                    problemKeyByName, techniqueKeyByName, experimentIds);
+            String to = resolve(link.toKind(), link.toName(), paperId,
+                    reactionKeyByName, conceptKeyByName, methodKeyByName,
+                    problemKeyByName, techniqueKeyByName, experimentIds);
+            if (from != null && to != null && !from.equals(to)) {
+                edges.add(KgEdge.of(from, relation, to));
+            }
+        }
+    }
+
+    private String resolve(String kind,
+                           String name,
+                           String paperId,
+                           Map<String, String> reactionKeyByName,
+                           Map<String, String> conceptKeyByName,
+                           Map<String, String> methodKeyByName,
+                           Map<String, String> problemKeyByName,
+                           Map<String, String> techniqueKeyByName,
+                           Set<String> experimentIds) {
+        if (!notBlank(kind) || !notBlank(name)) {
+            return null;
+        }
+        String normalized = NameNormalizer.normalize(name);
+        return switch (kind.toUpperCase()) {
+            case "REACTION_TYPE" -> wrap("ReactionType",
+                    reactionKeyByName.get(normalized));
+            case "CONCEPT" -> wrap("Concept", conceptKeyByName.get(normalized));
+            case "METHOD" -> wrap("Method", methodKeyByName.get(normalized));
+            case "PROBLEM" -> wrap("Problem", problemKeyByName.get(normalized));
+            case "TECHNIQUE" -> wrap("Technique",
+                    techniqueKeyByName.get(NameNormalizer.normalize(cleanTechnique(name))));
+            case "EXPERIMENT" -> {
+                String id = "Experiment|" + paperId + "#" + name.strip();
+                yield experimentIds.contains(id) ? id : null;
+            }
+            default -> null;
+        };
+    }
+
+    /**
+     * "Bayesian optimization (BO)" and "Bayesian optimization (EDBO+)" are the
+     * same technique; strip the trailing parenthetical so they merge. Other
+     * suffixes are kept because they read better ("SHAP analysis").
+     */
+    private static String cleanTechnique(String name) {
+        return name.strip().replaceAll("\\s*\\([^)]*\\)\\s*$", "").strip();
+    }
+
+    private static String wrap(String label, String key) {
+        return key == null ? null : label + "|" + key;
     }
 
     private static void addRole(List<KgNode> nodes, List<KgEdge> edges, String paperId,

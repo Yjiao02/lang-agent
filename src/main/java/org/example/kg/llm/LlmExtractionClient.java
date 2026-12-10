@@ -5,7 +5,11 @@ import org.example.kg.config.KgProperties;
 import org.example.kg.model.Evidence;
 import org.example.kg.model.ExtractedContribution;
 import org.example.kg.model.ExtractedExperiment;
+import org.example.kg.model.ExtractedProblem;
+import org.example.kg.model.ExtractedTechnique;
+import org.example.kg.model.InsightLink;
 import org.example.kg.model.PageText;
+import org.example.kg.model.PaperInsights;
 import org.example.kg.model.PaperMeta;
 import org.example.kg.model.PaperProfile;
 
@@ -31,6 +35,7 @@ public class LlmExtractionClient {
     private final PurposeAgent purposeAgent;
     private final ExperimentAgent experimentAgent;
     private final ContributionAgent contributionAgent;
+    private final InsightAgent insightAgent;
     private final JsonExtractor json;
     private final KgProperties props;
     private final int maxPages;
@@ -39,6 +44,7 @@ public class LlmExtractionClient {
                                PurposeAgent purposeAgent,
                                ExperimentAgent experimentAgent,
                                ContributionAgent contributionAgent,
+                               InsightAgent insightAgent,
                                JsonExtractor json,
                                KgProperties props,
                                int maxPages) {
@@ -46,6 +52,7 @@ public class LlmExtractionClient {
         this.purposeAgent = purposeAgent;
         this.experimentAgent = experimentAgent;
         this.contributionAgent = contributionAgent;
+        this.insightAgent = insightAgent;
         this.json = json;
         this.props = props;
         this.maxPages = maxPages;
@@ -83,6 +90,38 @@ public class LlmExtractionClient {
         List<ExtractedContribution> contributions = new ArrayList<>();
         node.path("contributions").forEach(item -> contributions.add(parseContribution(item)));
         return contributions;
+    }
+
+    /**
+     * Idea layer: problems, techniques and semantic links. The header carries
+     * the already-extracted entity names so the model can only reference nodes
+     * that exist in this paper's batch.
+     */
+    public PaperInsights extractInsights(String docId, String header, List<PageText> pages) {
+        String input = header + "\n\n[PAPER TEXT]\n" + render(pages, false);
+        JsonNode node = cachedCall(docId, "insights", insightAgent::chat, input);
+
+        List<ExtractedProblem> problems = new ArrayList<>();
+        node.path("problems").forEach(item -> problems.add(new ExtractedProblem(
+                item.path("name").asText(""),
+                item.path("description").asText(""),
+                item.path("status").asText("OPEN"),
+                evidence(item.path("evidence")))));
+
+        List<ExtractedTechnique> techniques = new ArrayList<>();
+        node.path("techniques").forEach(item -> techniques.add(new ExtractedTechnique(
+                item.path("name").asText(""),
+                item.path("category").asText("OTHER"))));
+
+        List<InsightLink> links = new ArrayList<>();
+        node.path("links").forEach(item -> links.add(new InsightLink(
+                item.path("fromKind").asText(""),
+                item.path("fromName").asText(""),
+                item.path("relation").asText(""),
+                item.path("toKind").asText(""),
+                item.path("toName").asText(""))));
+
+        return new PaperInsights(problems, techniques, links);
     }
 
     private JsonNode cachedCall(String docId, String stage, Function<String, String> call, String input) {

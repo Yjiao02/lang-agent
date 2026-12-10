@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh">
+<head>
+  <meta charset="utf-8"/>
+  <title>思想层知识图谱 · ideas</title>
+  <script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; display: flex; height: 100vh; }
+    #side { width: 420px; padding: 12px; border-right: 1px solid #ddd; overflow: auto; }
+    #net { flex: 1; }
+    h3 { margin: 0 0 4px; }
+    .sub { color: #666; font-size: 12px; margin-bottom: 8px; }
+    .stats { background: #f6f6f6; border-radius: 6px; padding: 8px; font-size: 12px; margin-bottom: 10px; }
+    #detail { white-space: pre-wrap; font-size: 12px; background: #fafafa; padding: 8px;
+              border-radius: 6px; border: 1px solid #eee; min-height: 120px; }
+    .legend span { display: inline-block; margin: 2px 8px 2px 0; font-size: 12px; }
+    .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; }
+    .problem { font-size: 12px; padding: 4px 0; border-bottom: 1px dashed #eee; }
+    .status { font-size: 10px; padding: 1px 5px; border-radius: 8px; color: #fff; margin-left: 4px; }
+    a { color: #2f6fed; font-size: 12px; }
+  </style>
+</head>
+<body>
+<div id="side">
+  <h3>思想层图谱</h3>
+  <div class="sub">概念 · 方法 · 科学问题 · 研究手段 —— 节点来自论文的“想法”而非实验数据</div>
+  <div class="stats" id="stats">加载中…</div>
+  <div class="legend">
+    <span><i class="dot" style="background:#c0392b"></i>Concept</span>
+    <span><i class="dot" style="background:#16a085"></i>Method</span>
+    <span><i class="dot" style="background:#e67e22"></i>Problem</span>
+    <span><i class="dot" style="background:#7f8c8d"></i>Technique</span>
+    <span><i class="dot" style="background:#9b59b6"></i>ReactionType ◆</span>
+    <span><i class="dot" style="background:#2f6fed"></i>Paper</span>
+  </div>
+  <div id="detail">点击节点查看定义与关联</div>
+  <h4 style="font-size:13px;margin:12px 0 4px;">科学问题</h4>
+  <div id="problems">加载中…</div>
+  <p>
+    <a href="/chem.html">→ 化学实验层</a> ·
+    <a href="/biblio.html">→ 文献层</a>
+  </p>
+</div>
+<div id="net"></div>
+<script>
+  const colors = {
+    Paper: "#2f6fed", Concept: "#c0392b", Method: "#16a085",
+    Problem: "#e67e22", Technique: "#7f8c8d", ReactionType: "#9b59b6"
+  };
+  const sizes = { Paper: 24, Concept: 24, Method: 18, Problem: 22, Technique: 12, ReactionType: 16 };
+  const shapes = { Problem: "box", Technique: "triangle" };
+  const statusColor = { OPEN: "#e74c3c", ADDRESSED: "#e67e22", SOLVED: "#27ae60" };
+
+  let graph = { nodes: [], edges: [] };
+  let network = null;
+
+  async function boot() {
+    const [data, problems] = await Promise.all([
+      fetch("/kg/idea/network").then(r => r.json()),
+      fetch("/kg/problems").then(r => r.json())
+    ]);
+    graph = data;
+
+    const count = label => data.nodes.filter(n => n.label === label).length;
+    document.getElementById("stats").textContent =
+      `概念 ${count("Concept")} · 方法 ${count("Method")} · 问题 ${count("Problem")} · ` +
+      `技术 ${count("Technique")} · 反应类型 ${count("ReactionType")}`;
+
+    document.getElementById("problems").innerHTML = problems.length === 0
+      ? '<div class="sub">暂无（需要重新抽取思想层）</div>'
+      : problems.map(p => `
+          <div class="problem">
+            <b>${escapeHtml(p.name || "")}</b>
+            <span class="status" style="background:${statusColor[p.status] || "#999"}">${p.status || "?"}</span>
+            <div class="sub">${escapeHtml((p.description || "").slice(0, 90))}</div>
+          </div>`).join("");
+
+    render();
+  }
+
+  function render() {
+    const nodes = new vis.DataSet(graph.nodes.map(n => {
+      const family = n.label === "ReactionType" && n.props && n.props.family === true;
+      return {
+        id: n.id,
+        label: labelOf(n),
+        group: n.label,
+        shape: family ? "diamond" : (shapes[n.label] || "dot"),
+        size: family ? 22 : (sizes[n.label] || 14),
+        color: colors[n.label] || "#999",
+        font: { size: n.label === "Paper" ? 11 : 10 },
+        title: n.label + " · " + n.key
+      };
+    }));
+    const edges = new vis.DataSet(graph.edges.map((e, i) => ({
+      id: "e" + i, from: e.from, to: e.to,
+      label: e.type, arrows: "to",
+      font: { size: 8, align: "middle", color: "#999" },
+      color: { color: "#d5d5d5", highlight: "#c0392b" },
+      dashes: e.type === "SUPPORTED_BY"
+    })));
+
+    if (network) network.destroy();
+    network = new vis.Network(document.getElementById("net"), { nodes, edges }, {
+      physics: { stabilization: { iterations: 200 }, barnesHut: { gravitationalConstant: -12000, springLength: 170 } },
+      interaction: { hover: true }
+    });
+    network.on("click", p => {
+      if (!p.nodes.length) return;
+      const node = graph.nodes.find(n => n.id === p.nodes[0]);
+      document.getElementById("detail").textContent =
+        node.label + "  " + node.key + "\n\n" + JSON.stringify(node.props, null, 2);
+    });
+  }
+
+  function labelOf(n) {
+    const p = n.props || {};
+    if (n.label === "Paper") return (p.title || n.key).slice(0, 26) + "…";
+    if (n.label === "ReactionType" && p.family) return "◆ " + short(p.name, 18);
+    return short(p.name || n.key, 24);
+  }
+
+  function short(text, n) {
+    if (!text) return "";
+    return text.length > n ? text.slice(0, n - 1) + "…" : text;
+  }
+
+  function escapeHtml(text) {
+    return String(text).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  }
+
+  boot();
+</script>
+</body>
+</html>

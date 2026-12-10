@@ -216,6 +216,97 @@ public class KgQueryService {
         return Character.toLowerCase(value.charAt(0)) + value.substring(1) + "s";
     }
 
+    /**
+     * Idea-layer view: papers, concepts, methods, problems, techniques and
+     * reaction types, plus only the edges that connect them. Experiments and
+     * evidence stay out so the conceptual structure is readable.
+     */
+    public Map<String, Object> ideaNetwork() {
+        java.util.Set<String> ideaLabels = java.util.Set.of(
+                "Paper", "Concept", "Method", "Problem", "Technique", "ReactionType");
+        java.util.Set<String> ideaRelations = java.util.Set.of(
+                "EXPLAINS", "GUIDES", "IMPLEMENTS", "SUPPORTED_BY", "SOLVES",
+                "BLOCKS", "SPECIALIZES", "USES_TECHNIQUE", "ADDRESSES");
+
+        List<Map<String, Object>> nodes = new ArrayList<>();
+        Map<String, Long> supportCounts = new java.util.HashMap<>();
+        for (KgEdge edge : chem.edges()) {
+            if (edge.type().equals("SUPPORTED_BY") && edge.toId().startsWith("Experiment|")) {
+                supportCounts.merge(edge.fromId(), 1L, Long::sum);
+            }
+        }
+        for (String label : ideaLabels) {
+            for (KgNode node : chem.nodesByLabel(label)) {
+                Map<String, Object> props = new LinkedHashMap<>(node.props());
+                Long support = supportCounts.get(node.id());
+                if (support != null) {
+                    props.put("supportCount", support);
+                }
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("id", node.id());
+                row.put("label", node.label());
+                row.put("key", node.key());
+                row.put("props", props);
+                nodes.add(row);
+            }
+        }
+
+        java.util.Set<String> nodeIds = nodes.stream()
+                .map(n -> String.valueOf(n.get("id")))
+                .collect(java.util.stream.Collectors.toSet());
+        List<Map<String, Object>> edges = new ArrayList<>();
+        for (KgEdge edge : chem.edges()) {
+            if (!ideaRelations.contains(edge.type())) {
+                continue;
+            }
+            if (!nodeIds.contains(edge.fromId()) || !nodeIds.contains(edge.toId())) {
+                continue;
+            }
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("from", edge.fromId());
+            row.put("to", edge.toId());
+            row.put("type", edge.type());
+            row.put("props", edge.props());
+            edges.add(row);
+        }
+
+        Map<String, Object> view = new LinkedHashMap<>();
+        view.put("nodes", nodes);
+        view.put("edges", edges);
+        return view;
+    }
+
+    public List<Map<String, Object>> problems() {
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (KgNode problem : chem.nodesByLabel("Problem")) {
+            Map<String, Object> row = new LinkedHashMap<>(problem.props());
+            row.put("id", problem.key());
+            row.put("solvedBy", chem.edgesTo(problem.id()).stream()
+                    .filter(e -> e.type().equals("SOLVES"))
+                    .map(e -> nameOf(e.fromId()))
+                    .filter(java.util.Objects::nonNull)
+                    .toList());
+            row.put("blocks", chem.edgesFrom(problem.id()).stream()
+                    .filter(e -> e.type().equals("BLOCKS"))
+                    .map(e -> nameOf(e.toId()))
+                    .filter(java.util.Objects::nonNull)
+                    .toList());
+            row.put("papers", chem.edgesTo(problem.id()).stream()
+                    .filter(e -> e.type().equals("ADDRESSES"))
+                    .map(e -> e.fromId().replace("Paper|", ""))
+                    .toList());
+            rows.add(row);
+        }
+        return rows;
+    }
+
+    private String nameOf(String nodeId) {
+        return chem.node(nodeId)
+                .map(n -> String.valueOf(n.props().getOrDefault("name",
+                        n.props().getOrDefault("statement", n.key()))))
+                .orElse(null);
+    }
+
     private Map<String, Object> experimentView(KgNode experiment) {
         Map<String, Object> row = new LinkedHashMap<>(experiment.props());
         row.put("id", experiment.key());

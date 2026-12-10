@@ -199,4 +199,16 @@ public class KgController {
     public Map<String, Object> chemNetwork() {
         return chemGraphView.wholeGraph();
     }
+
+    // ---------- idea layer ----------
+
+    @GetMapping("/idea/network")
+    public Map<String, Object> ideaNetwork() {
+        return queries.ideaNetwork();
+    }
+
+    @GetMapping("/problems")
+    public java.util.List<Map<String, Object>> problems() {
+        return queries.problems();
+    }
 }

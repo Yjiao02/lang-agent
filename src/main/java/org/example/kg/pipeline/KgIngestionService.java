@@ -6,6 +6,7 @@ import org.example.kg.llm.LlmExtractionClient;
 import org.example.kg.model.ExtractedContribution;
 import org.example.kg.model.ExtractedExperiment;
 import org.example.kg.model.PageText;
+import org.example.kg.model.PaperInsights;
 import org.example.kg.model.PaperMeta;
 import org.example.kg.model.PaperProfile;
 import org.example.kg.parse.PdfPageLoader;
@@ -114,11 +115,14 @@ public class KgIngestionService {
                 .filter(e -> NumericValidator.validate(e).isEmpty())
                 .toList();
 
+        PaperInsights insights = llm.extractInsights(docId,
+                insightContext(meta, valid, contributions), pages);
+
         Map<Integer, String> pageTexts = new LinkedHashMap<>();
         pages.forEach(p -> pageTexts.put(p.page(), p.text()));
 
         stores.chem().upsert(chemAssembler.assemble(
-                paperId, meta, profile, valid, contributions, pageTexts));
+                paperId, meta, profile, valid, contributions, insights, pageTexts));
 
         Map<String, Object> outcome = new LinkedHashMap<>();
         outcome.put("paperId", paperId);
@@ -133,8 +137,44 @@ public class KgIngestionService {
         return outcome;
     }
 
-    static String sha1(Path file) {
-        try {
+    private static String insightContext(PaperMeta meta,
+                                         List<ExtractedExperiment> experiments,
+                                         List<ExtractedContribution> contributions) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("[PAPER] ").append(meta.title()).append("\n\n");
+
+        sb.append("[KNOWN REACTION TYPES]\n");
+        java.util.Set<String> reactionNames = new java.util.LinkedHashSet<>();
+        experiments.stream()
+                .map(ExtractedExperiment::reactionType)
+                .filter(java.util.Objects::nonNull)
+                .forEach(reactionNames::add);
+        contributions.stream()
+                .filter(c -> "REACTION_TYPE".equals(c.aboutKind()))
+                .forEach(c -> reactionNames.add(c.aboutName()));
+        reactionNames.forEach(name -> sb.append("- ").append(name).append("\n"));
+
+        sb.append("\n[KNOWN EXPERIMENTS]\n");
+        experiments.forEach(e -> sb.append("- ").append(e.localId())
+                .append(" | yield=").append(e.yieldPct())
+                .append(" | ee=").append(e.eePct())
+                .append(" | substrate=").append(e.substrate())
+                .append("\n"));
+
+        sb.append("\n[KNOWN CONCEPTS]\n");
+        contributions.stream()
+                .filter(c -> "CONCEPT".equals(c.aboutKind()))
+                .forEach(c -> sb.append("- ").append(c.aboutName()).append("\n"));
+
+        sb.append("\n[KNOWN METHODS]\n");
+        contributions.stream()
+                .filter(c -> "METHOD".equals(c.aboutKind()))
+                .forEach(c -> sb.append("- ").append(c.aboutName()).append("\n"));
+
+        return sb.toString();
+    }
+
+    static String sha1(Path file) {        try {
             MessageDigest digest = MessageDigest.getInstance("SHA-1");
             byte[] hash = digest.digest(Files.readAllBytes(file));
             return HexFormat.of().formatHex(hash);

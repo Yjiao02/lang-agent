@@ -5,6 +5,7 @@ import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.service.AiServices;
 import org.example.kg.llm.ContributionAgent;
 import org.example.kg.llm.ExperimentAgent;
+import org.example.kg.llm.InsightAgent;
 import org.example.kg.llm.JsonExtractor;
 import org.example.kg.llm.KgAssistant;
 import org.example.kg.llm.LlmExtractionClient;
@@ -85,14 +86,20 @@ public class KgConfiguration {
     }
 
     @Bean
+    InsightAgent insightAgent(ChatModel chatModel) {
+        return AiServices.builder(InsightAgent.class).chatModel(chatModel).build();
+    }
+
+    @Bean
     LlmExtractionClient llmExtractionClient(MetadataAgent metadataAgent,
                                             PurposeAgent purposeAgent,
                                             ExperimentAgent experimentAgent,
                                             ContributionAgent contributionAgent,
+                                            InsightAgent insightAgent,
                                             JsonExtractor jsonExtractor,
                                             KgProperties props) {
         return new LlmExtractionClient(metadataAgent, purposeAgent, experimentAgent,
-                contributionAgent, jsonExtractor, props, props.maxPages());
+                contributionAgent, insightAgent, jsonExtractor, props, props.maxPages());
     }
 
     @Bean

@@ -3,8 +3,12 @@ package org.example.kg.pipeline;
 import org.example.kg.model.Evidence;
 import org.example.kg.model.ExtractedContribution;
 import org.example.kg.model.ExtractedExperiment;
+import org.example.kg.model.ExtractedProblem;
+import org.example.kg.model.ExtractedTechnique;
+import org.example.kg.model.InsightLink;
 import org.example.kg.model.KgBatch;
 import org.example.kg.model.KgNode;
+import org.example.kg.model.PaperInsights;
 import org.example.kg.model.PaperMeta;
 import org.example.kg.model.PaperProfile;
 import org.junit.jupiter.api.Test;
@@ -38,7 +42,7 @@ class ChemAssemblerTest {
                 new Evidence(1, "ABSTRACT", "DiploPhos, that outperforms state-of-the-art ligands"));
 
         KgBatch batch = assembler.assemble("doi:10.1021/acscatal.6c05422", meta, profile,
-                List.of(experiment), List.of(contribution),
+                List.of(experiment), List.of(contribution), PaperInsights.empty(),
                 Map.of(4, "the coupling gave the desired product 1a in 87% yield",
                         1, "Here we report DiploPhos, that outperforms state-of-the-art ligands"));
 
@@ -80,10 +84,49 @@ class ChemAssemblerTest {
                 "Ni-catalysed coupling", List.of(), null);
 
         KgBatch batch = assembler.assemble("doi:10.1/y", meta, profile,
-                List.of(), List.of(contribution), Map.of());
+                List.of(), List.of(contribution), PaperInsights.empty(), Map.of());
 
         assertTrue(batch.nodes().stream().anyMatch(n -> n.label().equals("ReactionType")
                 && "Ni-catalyzed cross-coupling".equals(n.props().get("name"))));
         assertTrue(batch.edges().stream().anyMatch(e -> e.type().equals("SPECIALIZES")));
+    }
+
+    @Test
+    void insightLayerLinksConceptToReactionExperimentAndTechnique() {
+        PaperMeta meta = new PaperMeta("Insight paper", List.of(), "ACS Catal.", 2026, "doi:10.1/z");
+        PaperProfile profile = new PaperProfile("RESEARCH", "NEW_METHOD", List.of(), List.of(), 0.9, "");
+        ExtractedExperiment experiment = new ExtractedExperiment("E1",
+                "Ni-catalyzed Suzuki-Miyaura coupling", "1a", "1a", null, "DiploPhos",
+                null, null, null, null, null, 87.0, null, "POSITIVE", null);
+        ExtractedContribution concept = new ExtractedContribution("C1", "NEW_CONCEPT",
+                "hemilability controls speciation", "CONCEPT", "hemilability",
+                "ligand arm dissociation", List.of("E1"), null);
+        ExtractedProblem problem = new ExtractedProblem("sterically hindered coupling",
+                "tri-ortho substrates are difficult", "ADDRESSED",
+                new Evidence(1, "ABSTRACT", "couplings of tri-ortho substrates remain challenging"));
+        ExtractedTechnique technique = new ExtractedTechnique("DFT", "COMPUTATIONAL");
+        List<InsightLink> links = List.of(
+                new InsightLink("CONCEPT", "hemilability", "EXPLAINS",
+                        "REACTION_TYPE", "Ni-catalyzed Suzuki-Miyaura coupling"),
+                new InsightLink("CONCEPT", "hemilability", "SUPPORTED_BY", "EXPERIMENT", "E1"),
+                new InsightLink("CONCEPT", "hemilability", "SUPPORTED_BY", "TECHNIQUE", "DFT"),
+                new InsightLink("CONCEPT", "hemilability", "GUIDES", "METHOD", "missing-method"));
+
+        KgBatch batch = assembler.assemble("doi:10.1/z", meta, profile,
+                List.of(experiment), List.of(concept),
+                new PaperInsights(List.of(problem), List.of(technique), links),
+                Map.of(1, "couplings of tri-ortho substrates remain challenging"));
+
+        assertTrue(batch.edges().stream().anyMatch(e -> e.type().equals("EXPLAINS")));
+        assertTrue(batch.edges().stream().anyMatch(e -> e.type().equals("SUPPORTED_BY")
+                && e.fromId().startsWith("Concept|") && e.toId().startsWith("Experiment|")));
+        assertTrue(batch.edges().stream().anyMatch(e -> e.type().equals("SUPPORTED_BY")
+                && e.toId().startsWith("Technique|")));
+        assertTrue(batch.edges().stream().anyMatch(e -> e.type().equals("ADDRESSES")));
+        assertTrue(batch.edges().stream().anyMatch(e -> e.type().equals("USES_TECHNIQUE")));
+        assertFalse(batch.edges().stream().anyMatch(e -> e.type().equals("GUIDES")),
+                "links to unknown methods must be dropped");
+        assertTrue(batch.nodes().stream().anyMatch(n -> n.label().equals("Problem")));
+        assertTrue(batch.nodes().stream().anyMatch(n -> n.label().equals("Technique")));
     }
 }

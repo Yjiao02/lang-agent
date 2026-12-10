@@ -31,7 +31,7 @@ class LlmExtractionClientTest {
             calls[0]++;
             return "{\"paperType\":\"RESEARCH\",\"primaryGoal\":\"NEW_METHOD\",\"confidence\":0.9}";
         };
-        LlmExtractionClient client = new LlmExtractionClient(null, agent, null, null,
+        LlmExtractionClient client = new LlmExtractionClient(null, agent, null, null, null,
                 new JsonExtractor(new ObjectMapper()), props(), 1);
 
         List<PageText> pages = List.of(new PageText(1, "ABSTRACT", "some abstract text"));
