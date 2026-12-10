@@ -193,4 +193,10 @@ public class KgController {
                                          @RequestParam(defaultValue = "1") int depth) {
         return chemGraphView.paperGraph(paperId, depth);
     }
+
+    /** Whole chemistry graph across all papers: shared entities appear once. */
+    @GetMapping("/chem/network")
+    public Map<String, Object> chemNetwork() {
+        return chemGraphView.wholeGraph();
+    }
 }

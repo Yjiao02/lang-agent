@@ -2,42 +2,50 @@
 <html lang="zh">
 <head>
   <meta charset="utf-8"/>
-  <title>化学层知识图谱 · chem</title>
+  <title>化学层知识图谱 · 全部文献</title>
   <script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
   <style>
     body { margin: 0; font-family: system-ui, sans-serif; display: flex; height: 100vh; }
-    #side { width: 380px; padding: 12px; border-right: 1px solid #ddd; overflow: auto; }
-    #net { flex: 1; }
+    #side { width: 400px; padding: 12px; border-right: 1px solid #ddd; overflow: auto; }
+    #net { flex: 1; background: #fff; }
     h3 { margin: 0 0 4px; }
-    .sub { color: #666; font-size: 12px; margin-bottom: 10px; }
+    .sub { color: #666; font-size: 12px; margin-bottom: 8px; }
     .stats { background: #f6f6f6; border-radius: 6px; padding: 8px; font-size: 12px; margin-bottom: 10px; }
     #detail { white-space: pre-wrap; font-size: 12px; background: #fafafa; padding: 8px;
-              border-radius: 6px; border: 1px solid #eee; min-height: 100px; }
-    .legend span { display: inline-block; margin: 2px 6px 2px 0; font-size: 12px; }
+              border-radius: 6px; border: 1px solid #eee; min-height: 120px; margin-top: 10px; }
+    select { width: 100%; padding: 6px; margin: 4px 0 8px; box-sizing: border-box; }
+    .types label { display: inline-block; width: 48%; font-size: 12px; margin: 2px 0; }
     .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; }
-    select, input { width: 100%; padding: 6px; margin: 4px 0 8px; box-sizing: border-box; }
     a { color: #2f6fed; font-size: 12px; }
+    button { padding: 6px 10px; cursor: pointer; margin: 6px 0; }
+    .row { display: flex; gap: 8px; align-items: center; font-size: 12px; margin: 6px 0; }
   </style>
 </head>
 <body>
 <div id="side">
-  <h3>化学层图谱</h3>
-  <div class="sub">Paper · Experiment · Molecule · ReactionType · Method · Concept · Contribution · Evidence</div>
+  <h3>化学层图谱 · 全部文献</h3>
+  <div class="sub">所有论文共用一张图；跨论文相同的分子/反应类型只出现一个节点。</div>
   <div class="stats" id="stats">加载中…</div>
-  <label class="sub">论文</label>
-  <select id="paper"></select>
-  <label class="sub">展开深度</label>
-  <input id="depth" type="number" value="1" min="1" max="3"/>
-  <div class="legend">
-    <span><i class="dot" style="background:#2f6fed"></i>Paper</span>
-    <span><i class="dot" style="background:#12a150"></i>Experiment</span>
-    <span><i class="dot" style="background:#e58e26"></i>Molecule</span>
-    <span><i class="dot" style="background:#9b59b6"></i>ReactionType</span>
-    <span><i class="dot" style="background:#16a085"></i>Method</span>
-    <span><i class="dot" style="background:#c0392b"></i>Concept</span>
-    <span><i class="dot" style="background:#d4a017"></i>Contribution</span>
-    <span><i class="dot" style="background:#7f8c8d"></i>Evidence</span>
+
+  <label class="sub">论文范围</label>
+  <select id="paper"><option value="ALL">全部论文</option></select>
+
+  <div class="types" id="types">
+    <label><input type="checkbox" class="type" value="Paper" checked><i class="dot" style="background:#2f6fed"></i>Paper</label>
+    <label><input type="checkbox" class="type" value="Experiment" checked><i class="dot" style="background:#12a150"></i>Experiment</label>
+    <label><input type="checkbox" class="type" value="Molecule" checked><i class="dot" style="background:#e58e26"></i>Molecule</label>
+    <label><input type="checkbox" class="type" value="ReactionType" checked><i class="dot" style="background:#9b59b6"></i>ReactionType</label>
+    <label><input type="checkbox" class="type" value="Method" checked><i class="dot" style="background:#16a085"></i>Method</label>
+    <label><input type="checkbox" class="type" value="Concept" checked><i class="dot" style="background:#c0392b"></i>Concept</label>
+    <label><input type="checkbox" class="type" value="Contribution" checked><i class="dot" style="background:#d4a017"></i>Contribution</label>
+    <label><input type="checkbox" class="type" value="Evidence"><i class="dot" style="background:#7f8c8d"></i>Evidence</label>
   </div>
+
+  <div class="row">
+    <label><input type="checkbox" id="edgeLabels"> 显示边标签</label>
+    <button onclick="render()">重新布局</button>
+  </div>
+
   <div id="detail">点击节点查看属性</div>
   <p><a href="/biblio.html">→ 切换到文献层图谱</a></p>
 </div>
@@ -49,80 +57,122 @@
     Contribution: "#d4a017", Evidence: "#7f8c8d"
   };
   const sizes = {
-    Paper: 26, Experiment: 12, Molecule: 14, ReactionType: 18,
-    Method: 16, Concept: 16, Contribution: 18, Evidence: 8
+    Paper: 30, Experiment: 11, Molecule: 13, ReactionType: 17,
+    Method: 15, Concept: 15, Contribution: 17, Evidence: 7
   };
   const shapes = { Evidence: "box" };
-  let network = null;
-  let graph = { nodes: [], edges: [] };
 
-  async function loadPapers() {
-    const [papers, stats] = await Promise.all([
+  let full = { nodes: [], edges: [] };
+  let adjacency = new Map();
+  let network = null;
+
+  async function boot() {
+    const [papers, stats, data] = await Promise.all([
       fetch("/kg/biblio/papers").then(r => r.json()),
-      fetch("/kg/chem/stats").then(r => r.json())
+      fetch("/kg/chem/stats").then(r => r.json()),
+      fetch("/kg/chem/network").then(r => r.json())
     ]);
+
     const select = document.getElementById("paper");
-    select.innerHTML = papers.map(p =>
-      `<option value="${p.paperId}">${(p.title || p.paperId).slice(0, 60)}</option>`).join("");
+    select.innerHTML = '<option value="ALL">全部论文</option>' + papers.map(p =>
+      `<option value="${p.paperId}">${(p.title || p.paperId).slice(0, 58)}</option>`).join("");
+    select.onchange = render;
+
     document.getElementById("stats").textContent =
       `论文 ${stats["chem.papers"]} · 实验 ${stats["chem.experiments"]} · ` +
       `分子 ${stats["chem.molecules"]} · 反应类型 ${stats["chem.reactionTypes"]} · ` +
-      `证据 ${stats["chem.evidence"]}`;
-    select.onchange = loadGraph;
-    await loadGraph();
+      `贡献 ${stats["chem.contributions"]} · 证据 ${stats["chem.evidence"]}`;
+
+    full = data;
+    adjacency = new Map();
+    data.edges.forEach(e => {
+      if (!adjacency.has(e.from)) adjacency.set(e.from, new Set());
+      if (!adjacency.has(e.to)) adjacency.set(e.to, new Set());
+      adjacency.get(e.from).add(e.to);
+      adjacency.get(e.to).add(e.from);
+    });
+
+    document.querySelectorAll(".type").forEach(cb => cb.onchange = render);
+    document.getElementById("edgeLabels").onchange = render;
+    render();
   }
 
-  async function loadGraph() {
-    const paperId = document.getElementById("paper").value;
-    const depth = document.getElementById("depth").value;
-    if (!paperId) return;
-    const response = await fetch(
-      `/kg/chem/graph?paperId=${encodeURIComponent(paperId)}&depth=${depth}`);
-    if (!response.ok) {
-      document.getElementById("detail").textContent = "加载失败：" + response.status;
-      return;
-    }
-    graph = await response.json();
-    if (graph.error) {
-      document.getElementById("detail").textContent = graph.error;
-      return;
+  function render() {
+    const paper = document.getElementById("paper").value;
+    const allowed = new Set([...document.querySelectorAll(".type:checked")].map(cb => cb.value));
+    const showEdgeLabels = document.getElementById("edgeLabels").checked;
+
+    let keepIds = null;
+    if (paper !== "ALL") {
+      keepIds = neighboursOf("Paper|" + paper, 2);
     }
 
-    const nodes = new vis.DataSet(graph.nodes.map(n => ({
+    const nodes = full.nodes.filter(n =>
+      allowed.has(n.label) && (keepIds === null || keepIds.has(n.id)));
+
+    const ids = new Set(nodes.map(n => n.id));
+    const edges = full.edges.filter(e => ids.has(e.from) && ids.has(e.to));
+
+    const dataNodes = new vis.DataSet(nodes.map(n => ({
       id: n.id,
       label: labelOf(n),
       group: n.label,
       shape: shapes[n.label] || "dot",
       size: sizes[n.label] || 12,
       color: colors[n.label] || "#999",
-      font: { size: n.label === "Paper" ? 12 : 9 },
+      font: { size: n.label === "Paper" ? 12 : 8 },
       title: n.label + " · " + n.key
     })));
-    const edges = new vis.DataSet(graph.edges.map((e, i) => ({
+    const dataEdges = new vis.DataSet(edges.map((e, i) => ({
       id: "e" + i, from: e.from, to: e.to,
-      label: e.props && e.props.role ? e.props.role : e.type,
+      label: showEdgeLabels ? (e.props && e.props.role ? e.props.role : e.type) : undefined,
       arrows: "to",
-      font: { size: 8, align: "middle", color: "#aaa" },
-      color: { color: "#d5d5d5", highlight: "#12a150" }
+      font: { size: 7, align: "middle", color: "#aaa" },
+      color: { color: EVIDENCE_COLOR(e), highlight: "#12a150" }
     })));
 
     if (network) network.destroy();
-    network = new vis.Network(document.getElementById("net"), { nodes, edges }, {
-      physics: { stabilization: true, barnesHut: { gravitationalConstant: -11000, springLength: 150 } },
-      interaction: { hover: true }
+    network = new vis.Network(document.getElementById("net"), { nodes: dataNodes, edges: dataEdges }, {
+      physics: {
+        stabilization: { iterations: 220 },
+        barnesHut: { gravitationalConstant: -9000, springLength: 120, avoidOverlap: 0.2 }
+      },
+      interaction: { hover: true, tooltipDelay: 120 }
     });
     network.on("click", p => {
       if (!p.nodes.length) return;
-      const node = graph.nodes.find(n => n.id === p.nodes[0]);
+      const node = full.nodes.find(n => n.id === p.nodes[0]);
       document.getElementById("detail").textContent =
         node.label + "  " + node.key + "\n\n" + JSON.stringify(node.props, null, 2);
     });
   }
 
+  function EVIDENCE_COLOR(edge) {
+    return edge.type === "EVIDENCE" ? "#e6e6e6" : "#d0d0d0";
+  }
+
+  function neighboursOf(startId, depth) {
+    const keep = new Set([startId]);
+    let frontier = [startId];
+    for (let d = 0; d < depth; d++) {
+      const next = [];
+      frontier.forEach(id => {
+        (adjacency.get(id) || new Set()).forEach(n => {
+          if (!keep.has(n)) {
+            keep.add(n);
+            next.push(n);
+          }
+        });
+      });
+      frontier = next;
+    }
+    return keep;
+  }
+
   function labelOf(n) {
     const p = n.props || {};
     switch (n.label) {
-      case "Paper": return (p.title || n.key).slice(0, 30) + "…";
+      case "Paper": return (p.title || n.key).slice(0, 28) + "…";
       case "Experiment": return n.key.split("#").pop();
       case "Evidence": return "p" + (p.page ?? "?");
       case "Contribution": return (p.type || "C") + " " + short(p.statement);
@@ -133,10 +183,10 @@
 
   function short(text) {
     if (!text) return "";
-    return text.length > 22 ? text.slice(0, 21) + "…" : text;
+    return text.length > 20 ? text.slice(0, 19) + "…" : text;
   }
 
-  loadPapers();
+  boot();
 </script>
 </body>
 </html>
