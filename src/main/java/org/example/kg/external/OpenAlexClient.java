@@ -1,0 +1,134 @@
+package org.example.kg.external;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.List;
+
+/**
+ * Minimal OpenAlex client: works search + abstract reconstruction, cached on
+ * disk so repeated solve calls never re-hit the API.
+ *
+ * <p>OpenAlex returns abstracts as an inverted index; {@link #abstractOf}
+ * rebuilds the sentence. No API key is required, but responses are cached so
+ * a burst of questions stays well inside the polite pool.</p>
+ */
+@Component
+public class OpenAlexClient implements LiteratureSearch {
+
+    private static final Logger log = LoggerFactory.getLogger(OpenAlexClient.class);
+    private static final Path CACHE_DIR = Path.of("data/kg/openalex");
+
+    private final RestClient http = RestClient.builder().baseUrl("https://api.openalex.org").build();
+    private final ObjectMapper mapper = new ObjectMapper();
+
+    @Override
+    public List<OpenAlexWork> search(String query, int limit) {
+        if (query == null || query.isBlank()) {
+            return List.of();
+        }
+        Path cacheFile = CACHE_DIR.resolve(sha1(query + "|" + limit) + ".json");
+        if (Files.exists(cacheFile)) {
+            try {
+                return readCache(cacheFile);
+            } catch (IOException e) {
+                log.warn("openalex cache read failed: {}", e.getMessage());
+            }
+        }
+        try {
+            JsonNode root = http.get()
+                    .uri(builder -> builder.path("/works")
+                            .queryParam("search", query)
+                            .queryParam("per-page", Math.min(limit, 25))
+                            .build())
+                    .retrieve()
+                    .body(JsonNode.class);
+            List<OpenAlexWork> works = new ArrayList<>();
+            if (root != null) {
+                root.path("results").forEach(node -> works.add(toWork(node)));
+            }
+            writeCache(cacheFile, works);
+            return works;
+        } catch (Exception e) {
+            log.warn("openalex search failed for '{}': {}", query, e.getMessage());
+            return List.of();
+        }
+    }
+
+    private OpenAlexWork toWork(JsonNode node) {
+        List<String> authors = new ArrayList<>();
+        node.path("authorships").forEach(a ->
+                authors.add(a.path("author").path("display_name").asText("")));
+        String venue = node.path("primary_location").path("source").path("display_name").asText("");
+        String doi = node.path("doi").asText("");
+        return new OpenAlexWork(
+                node.path("id").asText(""),
+                doi.startsWith("https://doi.org/") ? doi.substring("https://doi.org/".length()) : doi,
+                node.path("title").asText(""),
+                node.path("publication_year").isNumber() ? node.path("publication_year").asInt() : null,
+                node.path("cited_by_count").isNumber() ? node.path("cited_by_count").asInt() : null,
+                venue,
+                authors,
+                abstractOf(node.path("abstract_inverted_index")));
+    }
+
+    /** Rebuild an abstract from OpenAlex's inverted index. */
+    static String abstractOf(JsonNode index) {
+        if (index == null || !index.isObject()) {
+            return "";
+        }
+        java.util.Map<Integer, String> words = new java.util.TreeMap<>();
+        index.fields().forEachRemaining(entry -> entry.getValue()
+                .forEach(position -> words.put(position.asInt(), entry.getKey())));
+        return String.join(" ", words.values());
+    }
+
+    private List<OpenAlexWork> readCache(Path file) throws IOException {
+        JsonNode root = mapper.readTree(file.toFile());
+        List<OpenAlexWork> works = new ArrayList<>();
+        if (root.isArray()) {
+            root.forEach(node -> works.add(new OpenAlexWork(
+                    node.path("openalexId").asText(""),
+                    node.path("doi").asText(""),
+                    node.path("title").asText(""),
+                    node.path("year").isNumber() ? node.path("year").asInt() : null,
+                    node.path("citedBy").isNumber() ? node.path("citedBy").asInt() : null,
+                    node.path("venue").asText(""),
+                    mapper.convertValue(node.path("authors"),
+                            new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {
+                            }),
+                    node.path("abstractText").asText(""))));
+        }
+        return works;
+    }
+
+    private void writeCache(Path file, List<OpenAlexWork> works) {
+        try {
+            Files.createDirectories(file.getParent());
+            mapper.writerWithDefaultPrettyPrinter().writeValue(file.toFile(), works);
+        } catch (IOException e) {
+            log.warn("openalex cache write failed: {}", e.getMessage());
+        }
+    }
+
+    private static String sha1(String value) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-1");
+            return HexFormat.of().formatHex(
+                    digest.digest(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+}

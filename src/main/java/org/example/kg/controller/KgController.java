@@ -9,6 +9,7 @@ import org.example.kg.pipeline.KgJobRegistry;
 import org.example.kg.query.BiblioQueryService;
 import org.example.kg.query.GraphViewService;
 import org.example.kg.query.KgQueryService;
+import org.example.kg.solve.SolveService;
 import org.example.kg.store.KgStores;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -42,6 +43,7 @@ public class KgController {
     private final KgEvalService eval;
     private final KgAssistant kgAssistant;
     private final DiscoveryService discovery;
+    private final SolveService solveService;
     private final KgProperties props;
 
     public KgController(KgIngestionService ingestion,
@@ -52,6 +54,7 @@ public class KgController {
                         KgEvalService eval,
                         KgAssistant kgAssistant,
                         DiscoveryService discovery,
+                        SolveService solveService,
                         KgProperties props) {
         this.ingestion = ingestion;
         this.jobs = jobs;
@@ -62,6 +65,7 @@ public class KgController {
         this.eval = eval;
         this.kgAssistant = kgAssistant;
         this.discovery = discovery;
+        this.solveService = solveService;
         this.props = props;
     }
 
@@ -224,5 +228,10 @@ public class KgController {
     @GetMapping("/discover")
     public Map<String, Object> discover() {
         return discovery.discover();
+    }
+
+    @GetMapping("/solve")
+    public Map<String, Object> solve(@RequestParam String question) {
+        return solveService.solve(question);
     }
 }

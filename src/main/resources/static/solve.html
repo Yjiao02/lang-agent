@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh">
+<head>
+  <meta charset="utf-8"/>
+  <title>化学问题 · 证据型方案</title>
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; background: #f7f8fa; color: #222; }
+    header { padding: 16px 24px; background: #fff; border-bottom: 1px solid #e5e7eb;
+             display: flex; align-items: baseline; gap: 16px; }
+    header h1 { font-size: 18px; margin: 0; }
+    header .meta { color: #6b7280; font-size: 12px; }
+    main { max-width: 980px; margin: 0 auto; padding: 20px 24px 60px; }
+    .ask { display: flex; gap: 8px; margin-bottom: 20px; }
+    .ask input { flex: 1; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px; }
+    .ask button { padding: 10px 18px; border: 0; border-radius: 8px; background: #2563eb; color: #fff;
+                  font-size: 14px; cursor: pointer; }
+    .section { margin-top: 24px; }
+    .section h2 { font-size: 15px; margin: 0 0 8px; }
+    .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px;
+            padding: 12px 14px; margin-bottom: 10px; }
+    .card .kicker { font-size: 11px; color: #6b7280; text-transform: uppercase; letter-spacing: .04em; }
+    .card .title { font-size: 14px; font-weight: 600; margin: 4px 0; }
+    .card .meta { font-size: 12px; color: #6b7280; }
+    .conditions { font-family: ui-monospace, Menlo, monospace; font-size: 12px;
+                  background: #f9fafb; border-radius: 6px; padding: 8px; margin-top: 8px; }
+    .evidence { margin-top: 8px; border-left: 3px solid #d1d5db; padding-left: 10px; }
+    .evidence div { font-size: 12px; color: #4b5563; }
+    .quote { font-style: italic; }
+    .badge { display: inline-block; font-size: 11px; color: #fff; background: #6b7280;
+             border-radius: 10px; padding: 1px 8px; margin-right: 6px; }
+    .warn { border-left: 3px solid #f59e0b; padding: 8px 12px; background: #fffbeb;
+            border-radius: 6px; font-size: 13px; color: #92400e; margin-bottom: 8px; }
+    .limits { font-size: 12px; color: #6b7280; }
+    .tags span { font-size: 11px; background: #eef2ff; color: #3730a3; border-radius: 10px;
+                 padding: 2px 8px; margin-right: 6px; }
+    .abstract { font-size: 12px; color: #4b5563; margin-top: 6px; line-height: 1.5; }
+    .empty { color: #9ca3af; font-size: 13px; }
+    a { color: #2563eb; text-decoration: none; }
+    .nav { margin-left: auto; font-size: 12px; }
+  </style>
+</head>
+<body>
+<header>
+  <h1>化学问题 · 证据型方案</h1>
+  <span class="meta">图谱内实验带页码证据；外部结果只到摘要级</span>
+  <span class="nav">
+    <a href="/discover.html">候选清单</a> · <a href="/idea.html">思想层</a> ·
+    <a href="/chem.html">化学层</a> · <a href="/biblio.html">文献层</a>
+  </span>
+</header>
+<main>
+  <div class="ask">
+    <input id="question" placeholder="例如：如何提高三邻位取代联芳基的 Ni 催化 Suzuki 偶联产率？"/>
+    <button onclick="run()">检索并给方案</button>
+  </div>
+  <div id="result"></div>
+</main>
+<script>
+  async function run() {
+    const question = document.getElementById("question").value.trim();
+    if (!question) return;
+    const result = document.getElementById("result");
+    result.innerHTML = '<p class="empty">检索中…</p>';
+    try {
+      const response = await fetch("/kg/solve?question=" + encodeURIComponent(question));
+      const data = await response.json();
+      render(data);
+    } catch (error) {
+      result.innerHTML = '<p class="empty">请求失败：' + escapeHtml(String(error)) + "</p>";
+    }
+  }
+
+  function render(data) {
+    const matched = (data.matched || []).map(m =>
+      `<span>${escapeHtml(m.label)} · ${escapeHtml(m.name)}</span>`).join("");
+    const local = (data.options || []).map((o, i) => `
+      <article class="card">
+        <div class="kicker">图谱内方案 ${i + 1} · ${o.experiments} 条实验</div>
+        <div class="title">${escapeHtml(o.reactionType || "")}</div>
+        <div class="meta">产率中位数 ${fmt(o.yieldMedian)}% · 最高 ${fmt(o.yieldMax)}%</div>
+        <div class="conditions">${escapeHtml(o.conditions)}</div>
+        ${(o.evidence || []).map(e => `
+          <div class="evidence"><div><span class="badge">p${e.page ?? "?"}</span>
+            <span class="quote">${escapeHtml(e.quote || "")}</span>
+            ${e.validated === false ? '<span style="color:#b91c1c">（未通过定位校验）</span>' : ""}
+          </div></div>`).join("")}
+      </article>`).join("");
+
+    const external = (data.external || []).map(w => `
+      <article class="card">
+        <div class="kicker">外部 · ${escapeHtml(w.venue || "unknown venue")} ${w.year ?? ""}</div>
+        <div class="title">${escapeHtml(w.title || "(no title)")}</div>
+        <div class="meta">被引 ${w.citedBy ?? "?"} · DOI ${escapeHtml(w.doi || "?")}</div>
+        <div class="abstract">${escapeHtml(w.abstractSnippet || "无摘要")}</div>
+      </article>`).join("");
+
+    document.getElementById("result").innerHTML = `
+      <section class="section">
+        <h2>命中实体</h2>
+        <div class="tags">${matched || '<span class="empty">无</span>'}</div>
+      </section>
+      <section class="section">
+        <h2>图谱内方案（带页码证据）</h2>
+        ${local || '<p class="empty">图谱中没有匹配到实验。</p>'}
+      </section>
+      <section class="section">
+        <h2>外部文献（摘要级）</h2>
+        ${external || '<p class="empty">外部检索无结果。</p>'}
+      </section>
+      <section class="section">
+        <h2>推断（未验证）</h2>
+        ${(data.inference || []).map(t => `<div class="warn">${escapeHtml(t)}</div>`).join("") || '<p class="empty">无</p>'}
+      </section>
+      <section class="section">
+        <h2>限制</h2>
+        ${(data.limitations || []).map(t => `<div class="limits">· ${escapeHtml(t)}</div>`).join("")}
+      </section>`;
+  }
+
+  function fmt(value) {
+    return value === null || value === undefined ? "?" : Math.round(value);
+  }
+
+  function escapeHtml(text) {
+    return String(text ?? "").replace(/[&<>"]/g, c =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  }
+</script>
+</body>
+</html>
