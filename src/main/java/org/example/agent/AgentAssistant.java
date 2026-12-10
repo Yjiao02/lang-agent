@@ -12,7 +12,7 @@ import reactor.core.publisher.Flux;
         wiringMode = AiServiceWiringMode.EXPLICIT,
         chatModel = "openAiChatModel",
         streamingChatModel = "openAiStreamingChatModel",
-        tools = "agentTools",
+        tools = {"agentTools", "kgTools"},
         chatMemoryProvider = "chatMemoryProvider")
 public interface AgentAssistant {
 

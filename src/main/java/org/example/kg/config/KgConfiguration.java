@@ -6,11 +6,13 @@ import dev.langchain4j.service.AiServices;
 import org.example.kg.llm.ContributionAgent;
 import org.example.kg.llm.ExperimentAgent;
 import org.example.kg.llm.JsonExtractor;
+import org.example.kg.llm.KgAssistant;
 import org.example.kg.llm.LlmExtractionClient;
 import org.example.kg.llm.MetadataAgent;
 import org.example.kg.llm.PurposeAgent;
 import org.example.kg.parse.PdfPageLoader;
 import org.example.kg.pipeline.PaperAssembler;
+import org.example.kg.tool.KgTools;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -63,5 +65,13 @@ public class KgConfiguration {
                                             KgProperties props) {
         return new LlmExtractionClient(metadataAgent, purposeAgent, experimentAgent,
                 contributionAgent, jsonExtractor, props, props.maxPages());
+    }
+
+    @Bean
+    KgAssistant kgAssistant(ChatModel chatModel, KgTools kgTools) {
+        return AiServices.builder(KgAssistant.class)
+                .chatModel(chatModel)
+                .tools(kgTools)
+                .build();
     }
 }

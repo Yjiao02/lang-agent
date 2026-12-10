@@ -42,6 +42,7 @@ public class KgQueryService {
             if (edge.type().equals("PROPOSES")) {
                 store.node(edge.toId()).ifPresent(node -> {
                     Map<String, Object> contribution = new LinkedHashMap<>(node.props());
+                    contribution.put("id", node.key());
                     contribution.put("targets", store.edgesFrom(node.id()).stream()
                             .filter(e -> e.type().equals("ABOUT"))
                             .map(KgEdge::toId)

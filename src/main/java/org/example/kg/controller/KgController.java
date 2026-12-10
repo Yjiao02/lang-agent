@@ -2,6 +2,7 @@ package org.example.kg.controller;
 
 import org.example.kg.config.KgProperties;
 import org.example.kg.eval.KgEvalService;
+import org.example.kg.llm.KgAssistant;
 import org.example.kg.pipeline.KgIngestionService;
 import org.example.kg.pipeline.KgJobRegistry;
 import org.example.kg.query.GraphViewService;
@@ -25,6 +26,7 @@ public class KgController {
     private final KgQueryService queries;
     private final GraphViewService graphView;
     private final KgEvalService eval;
+    private final KgAssistant kgAssistant;
     private final KgProperties props;
 
     public KgController(KgIngestionService ingestion,
@@ -32,12 +34,14 @@ public class KgController {
                         KgQueryService queries,
                         GraphViewService graphView,
                         KgEvalService eval,
+                        KgAssistant kgAssistant,
                         KgProperties props) {
         this.ingestion = ingestion;
         this.jobs = jobs;
         this.queries = queries;
         this.graphView = graphView;
         this.eval = eval;
+        this.kgAssistant = kgAssistant;
         this.props = props;
     }
 
@@ -83,6 +87,11 @@ public class KgController {
     @GetMapping("/stats")
     public Map<String, Object> stats() {
         return queries.stats();
+    }
+
+    @GetMapping("/ask")
+    public Map<String, String> ask(@RequestParam String question) {
+        return Map.of("answer", kgAssistant.chat(question));
     }
 
     @PostMapping("/eval")
