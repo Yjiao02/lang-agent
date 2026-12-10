@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh">
+<head>
+  <meta charset="utf-8"/>
+  <title>选题辅助 · 候选清单</title>
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; background: #f7f8fa; color: #222; }
+    header { padding: 16px 24px; background: #fff; border-bottom: 1px solid #e5e7eb;
+             display: flex; align-items: baseline; gap: 16px; }
+    header h1 { font-size: 18px; margin: 0; }
+    header .meta { color: #6b7280; font-size: 12px; }
+    main { max-width: 980px; margin: 0 auto; padding: 20px 24px 60px; }
+    .group { margin-top: 26px; }
+    .group h2 { font-size: 15px; margin: 0 0 4px; }
+    .group .hint { color: #6b7280; font-size: 12px; margin-bottom: 10px; }
+    .item { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px;
+            padding: 12px 14px; margin-bottom: 10px; }
+    .item .title { font-size: 14px; font-weight: 600; line-height: 1.45; }
+    .item .question { font-size: 13px; color: #374151; margin-top: 6px; }
+    .evidence { margin-top: 8px; border-left: 3px solid #d1d5db; padding-left: 10px; }
+    .evidence div { font-size: 12px; color: #4b5563; }
+    .evidence .quote { font-style: italic; }
+    .path { margin-top: 8px; font-size: 11px; color: #9ca3af; word-break: break-all; }
+    .badge { display: inline-block; font-size: 11px; color: #fff; background: #6b7280;
+             border-radius: 10px; padding: 1px 8px; margin-right: 6px; }
+    .empty { color: #9ca3af; font-size: 13px; padding: 8px 0; }
+    a { color: #2563eb; text-decoration: none; }
+    .nav { margin-left: auto; font-size: 12px; }
+  </style>
+</head>
+<body>
+<header>
+  <h1>选题辅助 · 候选清单</h1>
+  <span class="meta" id="meta">加载中…</span>
+  <span class="nav">
+    <a href="/idea.html">思想层</a> · <a href="/chem.html">化学层</a> · <a href="/biblio.html">文献层</a>
+  </span>
+</header>
+<main id="content"></main>
+<script>
+  async function load() {
+    const response = await fetch("/kg/discover");
+    const data = await response.json();
+    document.getElementById("meta").textContent =
+      "生成于 " + new Date(data.generatedAt).toLocaleString() +
+      " · 共 " + data.groups.reduce((n, g) => n + g.count, 0) + " 条候选";
+
+    const content = document.getElementById("content");
+    if (!data.groups.some(g => g.count > 0)) {
+      content.innerHTML = '<p class="empty">暂无候选。先跑一次入库与审计。</p>';
+      return;
+    }
+    content.innerHTML = data.groups.map(group => `
+      <section class="group">
+        <h2>${escapeHtml(group.label)} <span class="meta">${group.count}</span></h2>
+        <div class="hint">${hintFor(group.type)}</div>
+        ${group.count === 0 ? '<div class="empty">无</div>' : group.items.map(itemHtml).join("")}
+      </section>`).join("");
+  }
+
+  function hintFor(type) {
+    switch (type) {
+      case "EVIDENCE_GAP":
+        return "论文有实验，但这条贡献在图上没有关联到任何实验。先判断是抽取遗漏还是确实缺证据。";
+      case "UNIMPLEMENTED_CONCEPT":
+        return "概念没有被任何方法实现，也没有指导方法。可能是“提了但没落地”，也可能是抽取遗漏。";
+      case "UNSOLVED_PROBLEM":
+        return "问题标为 ADDRESSED，但没有关联解法。可能是方法名没对上，也可能是确实未解。";
+      default:
+        return "";
+    }
+  }
+
+  function itemHtml(item) {
+    const evidence = (item.evidence || []).map(e => `
+      <div><span class="badge">p${e.page ?? "?"}</span>
+        <span class="quote">${escapeHtml(e.quote || "")}</span>
+        ${e.validated === false ? '<span style="color:#b91c1c">（未通过定位校验）</span>' : ""}
+      </div>`).join("");
+    return `
+      <article class="item">
+        <div class="title">${escapeHtml(item.title)}</div>
+        <div class="question">${escapeHtml(item.question)}</div>
+        ${evidence ? `<div class="evidence">${evidence}</div>` : ""}
+        <div class="path">${escapeHtml((item.graphPath || []).join(" → "))}</div>
+      </article>`;
+  }
+
+  function escapeHtml(text) {
+    return String(text ?? "").replace(/[&<>"]/g, c =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  }
+
+  load();
+</script>
+</body>
+</html>

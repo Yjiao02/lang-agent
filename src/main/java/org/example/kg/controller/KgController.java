@@ -1,6 +1,7 @@
 package org.example.kg.controller;
 
 import org.example.kg.config.KgProperties;
+import org.example.kg.discover.DiscoveryService;
 import org.example.kg.eval.KgEvalService;
 import org.example.kg.llm.KgAssistant;
 import org.example.kg.pipeline.KgIngestionService;
@@ -40,6 +41,7 @@ public class KgController {
     private final GraphViewService chemGraphView;
     private final KgEvalService eval;
     private final KgAssistant kgAssistant;
+    private final DiscoveryService discovery;
     private final KgProperties props;
 
     public KgController(KgIngestionService ingestion,
@@ -49,6 +51,7 @@ public class KgController {
                         KgStores stores,
                         KgEvalService eval,
                         KgAssistant kgAssistant,
+                        DiscoveryService discovery,
                         KgProperties props) {
         this.ingestion = ingestion;
         this.jobs = jobs;
@@ -58,6 +61,7 @@ public class KgController {
         this.chemGraphView = new GraphViewService(stores.chem());
         this.eval = eval;
         this.kgAssistant = kgAssistant;
+        this.discovery = discovery;
         this.props = props;
     }
 
@@ -215,5 +219,10 @@ public class KgController {
     @GetMapping("/audit")
     public Map<String, Object> audit() {
         return queries.audit();
+    }
+
+    @GetMapping("/discover")
+    public Map<String, Object> discover() {
+        return discovery.discover();
     }
 }

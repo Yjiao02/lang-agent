@@ -227,7 +227,8 @@ public class ChemAssembler {
                     "description", problem.description(),
                     "status", problem.status(),
                     "validated", validated,
-                    "page", problem.evidence() == null ? null : problem.evidence().page())));
+                    "page", problem.evidence() == null ? null : problem.evidence().page(),
+                    "quote", problem.evidence() == null ? null : problem.evidence().quote())));
             edges.add(KgEdge.of(paperNode, "ADDRESSES", "Problem|" + key));
             problemKeyByName.put(NameNormalizer.normalize(problem.name()), key);
         }
