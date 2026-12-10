@@ -146,23 +146,38 @@ public class KgQueryService {
 
     public Map<String, Object> reactionTypeSummary(String name) {
         String typeId = "ReactionType|" + NameNormalizer.key("rt", name);
+        java.util.Set<String> typeIds = new java.util.LinkedHashSet<>();
+        typeIds.add(typeId);
+        for (KgEdge edge : chem.edgesTo(typeId)) {
+            if (edge.type().equals("SPECIALIZES")) {
+                typeIds.add(edge.fromId());
+            }
+        }
+
         List<Double> yields = new ArrayList<>();
         List<Map<String, Object>> experiments = new ArrayList<>();
-        for (KgEdge edge : chem.edgesTo(typeId)) {
-            if (!edge.type().equals("HAS_TYPE")) {
-                continue;
-            }
-            chem.node(edge.fromId()).ifPresent(node -> {
-                experiments.add(experimentView(node));
-                Object value = node.props().get("yieldPct");
-                if (value instanceof Number number) {
-                    yields.add(number.doubleValue());
+        java.util.Set<String> seen = new java.util.LinkedHashSet<>();
+        for (String id : typeIds) {
+            for (KgEdge edge : chem.edgesTo(id)) {
+                if (!edge.type().equals("HAS_TYPE")) {
+                    continue;
                 }
-            });
+                chem.node(edge.fromId()).ifPresent(node -> {
+                    if (!seen.add(node.id())) {
+                        return;
+                    }
+                    experiments.add(experimentView(node));
+                    Object value = node.props().get("yieldPct");
+                    if (value instanceof Number number) {
+                        yields.add(number.doubleValue());
+                    }
+                });
+            }
         }
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("reactionType", name);
         view.put("experiments", experiments.size());
+        view.put("specializations", typeIds.size() - 1);
         view.put("yieldCount", yields.size());
         view.put("yieldMin", yields.stream().min(Comparator.naturalOrder()).orElse(null));
         view.put("yieldMax", yields.stream().max(Comparator.naturalOrder()).orElse(null));

@@ -13,6 +13,7 @@ import org.example.kg.llm.PurposeAgent;
 import org.example.kg.parse.PdfPageLoader;
 import org.example.kg.pipeline.BiblioAssembler;
 import org.example.kg.pipeline.ChemAssembler;
+import org.example.kg.pipeline.ReactionTypeNormalizer;
 import org.example.kg.store.JsonFileKgStore;
 import org.example.kg.store.KgStores;
 import org.example.kg.tool.KgTools;
@@ -54,8 +55,13 @@ public class KgConfiguration {
     }
 
     @Bean
-    ChemAssembler chemAssembler() {
-        return new ChemAssembler();
+    ReactionTypeNormalizer reactionTypeNormalizer() {
+        return new ReactionTypeNormalizer();
+    }
+
+    @Bean
+    ChemAssembler chemAssembler(ReactionTypeNormalizer reactionTypeNormalizer) {
+        return new ChemAssembler(reactionTypeNormalizer);
     }
 
     @Bean

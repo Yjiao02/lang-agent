@@ -23,6 +23,12 @@ import java.util.Map;
  */
 public class ChemAssembler {
 
+    private final ReactionTypeNormalizer reactionTypes;
+
+    public ChemAssembler(ReactionTypeNormalizer reactionTypes) {
+        this.reactionTypes = reactionTypes;
+    }
+
     public KgBatch assemble(String paperId,
                             PaperMeta meta,
                             PaperProfile profile,
@@ -54,12 +60,21 @@ public class ChemAssembler {
                     "outcomeStatus", experiment.outcomeStatus())));
             edges.add(KgEdge.of(paperNode, "REPORTS", experimentNode));
 
-            if (notBlank(experiment.reactionType())) {
-                String typeKey = NameNormalizer.key("rt", experiment.reactionType());
-                nodes.add(KgNode.of("ReactionType", typeKey,
-                        map("name", experiment.reactionType().strip())));
+            reactionTypes.sanitize(experiment.reactionType()).ifPresent(typeName -> {
+                String typeKey = NameNormalizer.key("rt", typeName);
+                nodes.add(KgNode.of("ReactionType", typeKey, map("name", typeName)));
                 edges.add(KgEdge.of(experimentNode, "HAS_TYPE", "ReactionType|" + typeKey));
-            }
+
+                reactionTypes.familyOf(typeName).ifPresent(family -> {
+                    String familyKey = NameNormalizer.key("rt", family);
+                    if (!familyKey.equals(typeKey)) {
+                        nodes.add(KgNode.of("ReactionType", familyKey,
+                                map("name", family, "family", true)));
+                        edges.add(KgEdge.of("ReactionType|" + typeKey,
+                                "SPECIALIZES", "ReactionType|" + familyKey));
+                    }
+                });
+            });
 
             addRole(nodes, edges, paperId, experimentNode, "SUBSTRATE", experiment.substrate());
             addRole(nodes, edges, paperId, experimentNode, "PRODUCT", experiment.product());
@@ -104,6 +119,18 @@ public class ChemAssembler {
                         "name", contribution.aboutName().strip(),
                         "definition", contribution.aboutDefinition())));
                 edges.add(KgEdge.of(contributionNode, "ABOUT", label + "|" + targetKey));
+
+                if ("REACTION_TYPE".equals(contribution.aboutKind())) {
+                    reactionTypes.familyOf(contribution.aboutName()).ifPresent(family -> {
+                        String familyKey = NameNormalizer.key("rt", family);
+                        if (!familyKey.equals(targetKey)) {
+                            nodes.add(KgNode.of("ReactionType", familyKey,
+                                    map("name", family, "family", true)));
+                            edges.add(KgEdge.of("ReactionType|" + targetKey,
+                                    "SPECIALIZES", "ReactionType|" + familyKey));
+                        }
+                    });
+                }
             }
 
             for (String localExperiment : contribution.supportedBy()) {

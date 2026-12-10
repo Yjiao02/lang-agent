@@ -34,7 +34,7 @@
     <label><input type="checkbox" class="type" value="Paper" checked><i class="dot" style="background:#2f6fed"></i>Paper</label>
     <label><input type="checkbox" class="type" value="Experiment" checked><i class="dot" style="background:#12a150"></i>Experiment</label>
     <label><input type="checkbox" class="type" value="Molecule" checked><i class="dot" style="background:#e58e26"></i>Molecule</label>
-    <label><input type="checkbox" class="type" value="ReactionType" checked><i class="dot" style="background:#9b59b6"></i>ReactionType</label>
+    <label><input type="checkbox" class="type" value="ReactionType" checked><i class="dot" style="background:#9b59b6"></i>ReactionType / 家族 ◆</label>
     <label><input type="checkbox" class="type" value="Method" checked><i class="dot" style="background:#16a085"></i>Method</label>
     <label><input type="checkbox" class="type" value="Concept" checked><i class="dot" style="background:#c0392b"></i>Concept</label>
     <label><input type="checkbox" class="type" value="Contribution" checked><i class="dot" style="background:#d4a017"></i>Contribution</label>
@@ -113,16 +113,19 @@
     const ids = new Set(nodes.map(n => n.id));
     const edges = full.edges.filter(e => ids.has(e.from) && ids.has(e.to));
 
-    const dataNodes = new vis.DataSet(nodes.map(n => ({
-      id: n.id,
-      label: labelOf(n),
-      group: n.label,
-      shape: shapes[n.label] || "dot",
-      size: sizes[n.label] || 12,
-      color: colors[n.label] || "#999",
-      font: { size: n.label === "Paper" ? 12 : 8 },
-      title: n.label + " · " + n.key
-    })));
+    const dataNodes = new vis.DataSet(nodes.map(n => {
+      const family = n.label === "ReactionType" && n.props && n.props.family === true;
+      return {
+        id: n.id,
+        label: labelOf(n),
+        group: n.label,
+        shape: family ? "diamond" : (shapes[n.label] || "dot"),
+        size: family ? 24 : (sizes[n.label] || 12),
+        color: colors[n.label] || "#999",
+        font: { size: family ? 11 : (n.label === "Paper" ? 12 : 8) },
+        title: n.label + " · " + n.key
+      };
+    }));
     const dataEdges = new vis.DataSet(edges.map((e, i) => ({
       id: "e" + i, from: e.from, to: e.to,
       label: showEdgeLabels ? (e.props && e.props.role ? e.props.role : e.type) : undefined,

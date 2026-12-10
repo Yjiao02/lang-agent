@@ -18,6 +18,10 @@
 9. localId 用 E1、E2、E3 顺序编号。
 10. yieldPct / eePct 必须是单个数字，不能是字符串或范围。
     原文只给范围（如 72-88%）且同一行没有单独数值时，填 null，把范围原文留在 quote 里。
+11. reactionType 必须是真实的键形成/键断裂反应（如 "Suzuki–Miyaura coupling"、"hydrosulfonylation"）。
+    优化、对照、机理、筛选、衍生化实验，填其所属的真实反应类型；确实没有就 null。
+    不要把 "optimization"、"counterion effect study"、"control experiment"、
+    "derivatization"、"screen" 当成 reactionType。
 
 输出结构：
 {"experiments":[{"localId":"E1","reactionType":"","substrate":"","product":"","catalyst":null,

@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ChemAssemblerTest {
 
-    private final ChemAssembler assembler = new ChemAssembler();
+    private final ChemAssembler assembler = new ChemAssembler(new ReactionTypeNormalizer());
 
     @Test
     void buildsChemistrySubgraphWithoutAuthors() {
@@ -49,6 +49,11 @@ class ChemAssemblerTest {
         assertTrue(ids.contains("Molecule|molecule:diplophos"));
         assertTrue(ids.contains("Molecule|molecule:doi:10.1021/acscatal.6c05422#1a"));
         assertTrue(ids.contains("ReactionType|rt:ni-catalyzed suzuki-miyaura coupling"));
+        assertTrue(ids.contains("ReactionType|rt:ni-catalyzed cross-coupling"),
+                "specific reaction must be linked to its family");
+        assertTrue(batch.edges().stream().anyMatch(e -> e.type().equals("SPECIALIZES")));
+        assertTrue(batch.nodes().stream().anyMatch(n -> n.label().equals("ReactionType")
+                && Boolean.TRUE.equals(n.props().get("family"))));
 
         assertEquals(1, batch.edges().stream()
                 .filter(e -> e.type().equals("HAS_ROLE") && e.props().get("role").equals("LIGAND"))
@@ -63,5 +68,22 @@ class ChemAssemblerTest {
         assertFalse(batch.nodes().stream().anyMatch(n -> n.label().equals("Author")),
                 "chemistry graph must not duplicate author nodes");
         assertFalse(batch.edges().stream().anyMatch(e -> e.type().equals("AUTHORED_BY")));
+    }
+
+    @Test
+    void contributionReactionTargetAlsoGetsFamilyLink() {
+        PaperMeta meta = new PaperMeta("Paper", List.of(), "JACS", 2026, "doi:10.1/y");
+        PaperProfile profile = new PaperProfile("RESEARCH", "NEW_REACTION", List.of(), List.of(), 0.9, "");
+        ExtractedContribution contribution = new ExtractedContribution("C1", "NEW_REACTION",
+                "stereoconvergent coupling", "REACTION_TYPE",
+                "stereoconvergent cross-coupling between aziridines and acyl chlorides",
+                "Ni-catalysed coupling", List.of(), null);
+
+        KgBatch batch = assembler.assemble("doi:10.1/y", meta, profile,
+                List.of(), List.of(contribution), Map.of());
+
+        assertTrue(batch.nodes().stream().anyMatch(n -> n.label().equals("ReactionType")
+                && "Ni-catalyzed cross-coupling".equals(n.props().get("name"))));
+        assertTrue(batch.edges().stream().anyMatch(e -> e.type().equals("SPECIALIZES")));
     }
 }
