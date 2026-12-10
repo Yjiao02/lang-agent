@@ -22,13 +22,25 @@ import java.util.List;
 import java.util.function.Function;
 
 /**
- * Wraps the four extraction agents: builds the page-marked input, caches the
- * raw JSON per document so iteration loops never re-bill the same call, and
+ * Wraps the extraction agents: builds the page-marked input, caches the raw
+ * JSON per document so iteration loops never re-bill the same call, and
  * retries once with the parser error appended when the model returns junk.
  */
 public class LlmExtractionClient {
 
     private static final String PROMPT_VERSION = "v3";
+
+    /**
+     * Per-stage cache versions: bumping the contributions prompt must not
+     * invalidate the expensive experiment extraction.
+     */
+    private static final java.util.Map<String, String> STAGE_VERSIONS = java.util.Map.of(
+            "metadata", "v1",
+            "purpose", "v1",
+            "experiments", "v3",
+            "contributions", "v2",
+            "insights", "v1");
+
     private static final int MAX_PAGE_CHARS = 7000;
 
     private final MetadataAgent metadataAgent;
@@ -84,9 +96,20 @@ public class LlmExtractionClient {
         return experiments;
     }
 
-    public List<ExtractedContribution> extractContributions(String docId, List<PageText> pages) {
-        JsonNode node = cachedCall(docId, "contributions", contributionAgent::chat,
-                render(pages, false));
+    public List<ExtractedContribution> extractContributions(String docId,
+                                                           List<PageText> pages,
+                                                           List<ExtractedExperiment> experiments) {
+        StringBuilder input = new StringBuilder("[KNOWN EXPERIMENTS]\n");
+        for (ExtractedExperiment experiment : experiments) {
+            input.append("- ").append(experiment.localId())
+                    .append(" | reaction=").append(experiment.reactionType())
+                    .append(" | substrate=").append(experiment.substrate())
+                    .append(" | yield=").append(experiment.yieldPct())
+                    .append(" | ee=").append(experiment.eePct())
+                    .append("\n");
+        }
+        input.append("\n[PAPER TEXT]\n").append(render(pages, false));
+        JsonNode node = cachedCall(docId, "contributions", contributionAgent::chat, input.toString());
         List<ExtractedContribution> contributions = new ArrayList<>();
         node.path("contributions").forEach(item -> contributions.add(parseContribution(item)));
         return contributions;
@@ -125,7 +148,8 @@ public class LlmExtractionClient {
     }
 
     private JsonNode cachedCall(String docId, String stage, Function<String, String> call, String input) {
-        Path cacheFile = Path.of(props.cachePath(), docId, stage + "-" + PROMPT_VERSION + ".json");
+        Path cacheFile = Path.of(props.cachePath(), docId,
+                stage + "-" + STAGE_VERSIONS.getOrDefault(stage, PROMPT_VERSION) + ".json");
         if (Files.exists(cacheFile)) {
             try {
                 return json.parse(Files.readString(cacheFile, StandardCharsets.UTF_8));

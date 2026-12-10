@@ -108,12 +108,14 @@ public class KgIngestionService {
 
         List<ExtractedExperiment> experiments = skills.contains(Skill.EXPERIMENTS)
                 ? llm.extractExperiments(docId, pages) : List.of();
-        List<ExtractedContribution> contributions = skills.contains(Skill.CONTRIBUTION)
-                ? llm.extractContributions(docId, pages) : List.of();
 
         List<ExtractedExperiment> valid = experiments.stream()
                 .filter(e -> NumericValidator.validate(e).isEmpty())
                 .toList();
+
+        List<ExtractedContribution> contributions = skills.contains(Skill.CONTRIBUTION)
+                ? llm.extractContributions(docId, pages, valid)
+                : List.of();
 
         PaperInsights insights = llm.extractInsights(docId,
                 insightContext(meta, valid, contributions), pages);
