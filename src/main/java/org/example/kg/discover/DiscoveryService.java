@@ -40,15 +40,155 @@ public class DiscoveryService {
     }
 
     public Map<String, Object> discover() {
+        java.util.Set<String> usedConcepts = new java.util.LinkedHashSet<>();
+        List<Map<String, Object>> familyGaps = familyMechanismGaps(usedConcepts);
+        List<Map<String, Object>> computationalOnly = computationalOnlyClaims(usedConcepts);
+
         List<Map<String, Object>> groups = new ArrayList<>();
-        groups.add(group("EVIDENCE_GAP", "证据缺口", evidenceGaps()));
-        groups.add(group("UNIMPLEMENTED_CONCEPT", "概念未落地", unimplementedConcepts()));
-        groups.add(group("UNSOLVED_PROBLEM", "问题无解法", unsolvedProblems()));
+        groups.add(group("FAMILY_MECHANISM_GAP", "领域观察 · 反应族机理缺口", familyGaps));
+        groups.add(group("COMPUTATIONAL_ONLY_CLAIM", "领域观察 · 只有计算证据的主张", computationalOnly));
+        groups.add(group("EVIDENCE_GAP", "论文内 · 证据缺口", evidenceGaps()));
+        groups.add(group("UNIMPLEMENTED_CONCEPT", "论文内 · 概念未落地", unimplementedConcepts()));
+        groups.add(group("UNSOLVED_PROBLEM", "论文内 · 问题无解法", unsolvedProblems()));
 
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("generatedAt", Instant.now().toString());
         view.put("groups", groups);
         return view;
+    }
+
+    /**
+     * Family-level view: a reaction family with more than one paper (or ten
+     * experiments) whose mechanistic concept has technique evidence but no
+     * experiment link. This is the smallest unit that reads like a research
+     * direction rather than an audit item.
+     */
+    private List<Map<String, Object>> familyMechanismGaps(java.util.Set<String> usedConcepts) {
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (KgNode family : chem.nodesByLabel("ReactionType")) {
+            if (!Boolean.TRUE.equals(family.props().get("family"))) {
+                continue;
+            }
+            List<String> typeIds = new ArrayList<>();
+            typeIds.add(family.id());
+            for (KgEdge edge : chem.edgesTo(family.id())) {
+                if (edge.type().equals("SPECIALIZES")) {
+                    typeIds.add(edge.fromId());
+                }
+            }
+            java.util.Set<String> experiments = new java.util.LinkedHashSet<>();
+            for (String typeId : typeIds) {
+                for (KgEdge edge : chem.edgesTo(typeId)) {
+                    if (edge.type().equals("HAS_TYPE") && edge.fromId().startsWith("Experiment|")) {
+                        experiments.add(edge.fromId());
+                    }
+                }
+            }
+            java.util.Set<String> papers = new java.util.LinkedHashSet<>();
+            experiments.forEach(id -> papers.add(id.replace("Experiment|", "").split("#")[0]));
+            if (papers.size() < 2 && experiments.size() < 10) {
+                continue;
+            }
+
+            java.util.Set<String> concepts = new java.util.LinkedHashSet<>();
+            for (String typeId : typeIds) {
+                for (KgEdge edge : chem.edgesTo(typeId)) {
+                    if (edge.type().equals("EXPLAINS")) {
+                        concepts.add(edge.fromId());
+                    }
+                }
+            }
+            for (String conceptId : concepts) {
+                Optional<KgNode> conceptOpt = chem.node(conceptId);
+                if (conceptOpt.isEmpty()) {
+                    continue;
+                }
+                KgNode concept = conceptOpt.get();
+                long experimentLinks = chem.edgesFrom(conceptId).stream()
+                        .filter(e -> e.type().equals("SUPPORTED_BY")
+                                && e.toId().startsWith("Experiment|"))
+                        .count();
+                long techniqueLinks = chem.edgesFrom(conceptId).stream()
+                        .filter(e -> e.type().equals("SUPPORTED_BY")
+                                && e.toId().startsWith("Technique|"))
+                        .count();
+                if (experimentLinks > 0 || techniqueLinks == 0) {
+                    continue;
+                }
+                List<Map<String, Object>> evidence = conceptEvidence(conceptId);
+                if (evidence.isEmpty()) {
+                    continue;
+                }
+                usedConcepts.add(conceptId);
+                Map<String, Object> item = item("FAMILY_MECHANISM_GAP", family.id() + "|" + conceptId,
+                        "「" + shortText(family.props().get("name")) + "」（" + papers.size()
+                                + " 篇论文 / " + experiments.size() + " 条实验）的机理概念「"
+                                + shortText(concept.props().get("name")) + "」只有 " + techniqueLinks
+                                + " 条技术证据，没有关联实验",
+                        "该族的选择性或机理主张，能否用一个区分性实验直接检验？",
+                        evidence,
+                        List.of(family.id(), conceptId));
+                item.put("papers", papers.size());
+                item.put("experiments", experiments.size());
+                item.put("techniqueLinks", techniqueLinks);
+                items.add(item);
+            }
+        }
+        items.sort(Comparator.comparingLong(m -> -((Number) m.get("experiments")).longValue()));
+        return items;
+    }
+
+    /**
+     * Concept-level aggregate with a field denominator: how many concepts in
+     * the whole graph rest only on computational evidence.
+     */
+    private List<Map<String, Object>> computationalOnlyClaims(java.util.Set<String> usedConcepts) {
+        List<KgNode> concepts = chem.nodesByLabel("Concept");
+        List<KgNode> computationalOnly = new ArrayList<>();
+        for (KgNode concept : concepts) {
+            if (usedConcepts.contains(concept.id())) {
+                continue;
+            }
+            long experimentLinks = chem.edgesFrom(concept.id()).stream()
+                    .filter(e -> e.type().equals("SUPPORTED_BY") && e.toId().startsWith("Experiment|"))
+                    .count();
+            if (experimentLinks > 0) {
+                continue;
+            }
+            boolean computational = chem.edgesFrom(concept.id()).stream()
+                    .filter(e -> e.type().equals("SUPPORTED_BY") && e.toId().startsWith("Technique|"))
+                    .map(e -> chem.node(e.toId()))
+                    .flatMap(Optional::stream)
+                    .anyMatch(n -> "COMPUTATIONAL".equals(n.props().get("category")));
+            if (computational) {
+                computationalOnly.add(concept);
+            }
+        }
+
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (KgNode concept : computationalOnly) {
+            List<Map<String, Object>> evidence = conceptEvidence(concept.id());
+            if (evidence.isEmpty()) {
+                continue;
+            }
+            items.add(item("COMPUTATIONAL_ONLY_CLAIM", concept.id(),
+                    "概念「" + shortText(concept.props().get("name"))
+                            + "」只有计算证据、没有实验支撑（全图 " + computationalOnly.size()
+                            + "/" + concepts.size() + " 个概念属于此类）",
+                    "哪个实验能证伪这个计算结论？如果拿不到，这个主张的可信度应如何标注？",
+                    evidence,
+                    List.of(concept.id())));
+        }
+        items.sort(Comparator.comparing(m -> String.valueOf(m.get("title"))));
+        return items;
+    }
+
+    private List<Map<String, Object>> conceptEvidence(String conceptId) {
+        Optional<String> contribution = chem.edgesTo(conceptId).stream()
+                .filter(e -> e.type().equals("ABOUT"))
+                .map(KgEdge::fromId)
+                .findFirst();
+        return contribution.map(this::evidenceOf).orElse(List.of());
     }
 
     private List<Map<String, Object>> evidenceGaps() {

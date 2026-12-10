@@ -60,6 +60,10 @@
 
   function hintFor(type) {
     switch (type) {
+      case "FAMILY_MECHANISM_GAP":
+        return "整个反应族（多篇论文 / 多条实验）的机理主张只有技术证据、没有实验链接。这是领域级观察，不是单篇审计。";
+      case "COMPUTATIONAL_ONLY_CLAIM":
+        return "概念只有计算证据。括号里给出该类在全图中的占比，用来判断是不是领域普遍问题。";
       case "EVIDENCE_GAP":
         return "论文有实验，但这条贡献在图上没有关联到任何实验。先判断是抽取遗漏还是确实缺证据。";
       case "UNIMPLEMENTED_CONCEPT":
