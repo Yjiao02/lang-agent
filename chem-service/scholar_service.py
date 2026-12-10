@@ -31,6 +31,10 @@ from urllib.parse import parse_qs, urlparse
 
 try:
     from scholarly import scholarly
+    # Cap the per-request network timeout; Scholar is unreachable on many
+    # networks and a long hang would block the Java caller.
+    if hasattr(scholarly, "set_timeout"):
+        scholarly.set_timeout(5)
 except Exception as exc:  # pragma: no cover - startup guard
     scholarly = None
     IMPORT_ERROR = str(exc)

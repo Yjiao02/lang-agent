@@ -17,10 +17,17 @@ so the Java app can query Google Scholar without embedding a scraper.
 ```bash
 cd chem-service
 python -m venv .venv
-.venv/Scripts/pip install scholarly      # Windows
-.venv/bin/pip install scholarly          # macOS / Linux
+.venv/Scripts/pip install scholarly "bibtexparser<2"   # Windows
+.venv/bin/pip install scholarly "bibtexparser<2"       # macOS / Linux
 .venv/Scripts/python scholar_service.py --port 8099
 ```
+
+The `bibtexparser<2` pin is required: `scholarly` imports `bibtexparser.bibdatabase`,
+which was removed in bibtexparser 2.x.
+
+The sidecar binds to `127.0.0.1` only. Point the Java app at
+`http://127.0.0.1:8099`, not `localhost`, because `localhost` may resolve to
+`::1` first and the request will hang until timeout.
 
 Health check:
 
@@ -29,14 +36,15 @@ curl http://localhost:8099/health
 # {"ok": true}
 ```
 
-## Enable in the Java app
+## Enable / disable in the Java app
 
-`application.yml`:
+`kg.scholar-enabled` defaults to `true`. The `ScholarClient` bean is created only
+when the property is `true`; set it to `false` to skip the sidecar entirely.
 
 ```yaml
 kg:
   scholar-enabled: true
-  scholar-url: http://localhost:8099
+  scholar-url: http://127.0.0.1:8099
 ```
 
 The `ScholarClient` bean is created only when `kg.scholar-enabled=true`.

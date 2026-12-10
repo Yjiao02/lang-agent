@@ -35,13 +35,16 @@ public class ScholarClient implements LiteratureSearch {
     private static final Logger log = LoggerFactory.getLogger(ScholarClient.class);
     private static final Path CACHE_DIR = Path.of("data/kg/scholar");
 
+    private static final long BACKOFF_MILLIS = 60_000;
+
     private final RestClient http;
     private final ObjectMapper mapper = new ObjectMapper();
+    private volatile long skipUntil = 0;
 
     public ScholarClient(@Value("${kg.scholar-url:http://localhost:8099}") String baseUrl) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(3000);
-        factory.setReadTimeout(15000);
+        factory.setReadTimeout(8000);
         this.http = RestClient.builder().baseUrl(baseUrl).requestFactory(factory).build();
     }
 
@@ -53,6 +56,9 @@ public class ScholarClient implements LiteratureSearch {
     @Override
     public List<LiteratureWork> search(String query, int limit) {
         if (query == null || query.isBlank()) {
+            return List.of();
+        }
+        if (System.currentTimeMillis() < skipUntil) {
             return List.of();
         }
         Path cacheFile = CACHE_DIR.resolve(sha1(query + "|" + limit) + ".json");
@@ -83,9 +89,11 @@ public class ScholarClient implements LiteratureSearch {
             List<LiteratureWork> works = new ArrayList<>();
             root.path("results").forEach(node -> works.add(toWork(node)));
             writeCache(cacheFile, works);
+            skipUntil = 0;
             return works;
         } catch (Exception e) {
-            log.warn("scholar search failed for '{}': {}", query, e.getMessage());
+            skipUntil = System.currentTimeMillis() + BACKOFF_MILLIS;
+            log.warn("scholar unavailable, skipping for 60s: {}", e.getMessage());
             return List.of();
         }
     }
