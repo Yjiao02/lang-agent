@@ -276,6 +276,65 @@ public class KgQueryService {
         return view;
     }
 
+    /**
+     * Graph health before any discovery work. Dangling edges and unlinked
+     * claims are the main source of false "gaps", so they are measured first.
+     */
+    public Map<String, Object> audit() {
+        List<Map<String, Object>> dangling = new ArrayList<>();
+        for (KgEdge edge : chem.edges()) {
+            if (chem.node(edge.fromId()).isEmpty() || chem.node(edge.toId()).isEmpty()) {
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("from", edge.fromId());
+                row.put("type", edge.type());
+                row.put("to", edge.toId());
+                dangling.add(row);
+            }
+        }
+
+        List<KgNode> contributions = chem.nodesByLabel("Contribution");
+        long supportedContributions = contributions.stream()
+                .filter(c -> chem.edgesFrom(c.id()).stream()
+                        .anyMatch(e -> e.type().equals("SUPPORTED_BY")
+                                && chem.node(e.toId()).isPresent()))
+                .count();
+        long unresolvedRefs = contributions.stream()
+                .filter(c -> c.props().get("supportRefs") != null)
+                .count();
+
+        List<KgNode> concepts = chem.nodesByLabel("Concept");
+        long implemented = concepts.stream().filter(c ->
+                chem.edgesTo(c.id()).stream().anyMatch(e -> e.type().equals("IMPLEMENTS"))
+                        || chem.edgesFrom(c.id()).stream().anyMatch(e -> e.type().equals("GUIDES")))
+                .count();
+        long techniqueOnly = concepts.stream().filter(c -> {
+            boolean tech = chem.edgesFrom(c.id()).stream().anyMatch(e ->
+                    e.type().equals("SUPPORTED_BY") && e.toId().startsWith("Technique|"));
+            boolean experiment = chem.edgesFrom(c.id()).stream().anyMatch(e ->
+                    e.type().equals("SUPPORTED_BY") && e.toId().startsWith("Experiment|"));
+            return tech && !experiment;
+        }).count();
+
+        List<KgNode> problems = chem.nodesByLabel("Problem");
+        long solved = problems.stream()
+                .filter(p -> chem.edgesTo(p.id()).stream()
+                        .anyMatch(e -> e.type().equals("SOLVES")))
+                .count();
+
+        Map<String, Object> view = new LinkedHashMap<>();
+        view.put("danglingEdges", dangling.size());
+        view.put("danglingSamples", dangling.stream().limit(5).toList());
+        view.put("contributions", contributions.size());
+        view.put("contributionsWithExperimentSupport", supportedContributions);
+        view.put("contributionsWithUnresolvedRefs", unresolvedRefs);
+        view.put("concepts", concepts.size());
+        view.put("conceptsWithImplementation", implemented);
+        view.put("conceptsSupportedOnlyByTechniques", techniqueOnly);
+        view.put("problems", problems.size());
+        view.put("problemsWithSolution", solved);
+        return view;
+    }
+
     public List<Map<String, Object>> problems() {
         List<Map<String, Object>> rows = new ArrayList<>();
         for (KgNode problem : chem.nodesByLabel("Problem")) {

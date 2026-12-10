@@ -211,4 +211,9 @@ public class KgController {
     public java.util.List<Map<String, Object>> problems() {
         return queries.problems();
     }
+
+    @GetMapping("/audit")
+    public Map<String, Object> audit() {
+        return queries.audit();
+    }
 }

@@ -124,9 +124,21 @@ public class ChemAssembler {
             String localId = notBlank(contribution.localId()) ? contribution.localId() : "C" + counter;
             String contributionKey = paperId + "#" + localId;
             String contributionNode = "Contribution|" + contributionKey;
+            List<String> resolvedSupport = new ArrayList<>();
+            List<String> unresolvedSupport = new ArrayList<>();
+            for (String reference : contribution.supportedBy()) {
+                String id = "Experiment|" + paperId + "#" + reference;
+                if (experimentIds.contains(id)) {
+                    resolvedSupport.add(id);
+                } else {
+                    unresolvedSupport.add(reference);
+                }
+            }
             nodes.add(KgNode.of("Contribution", contributionKey, map(
                     "type", contribution.type(),
-                    "statement", contribution.statement())));
+                    "statement", contribution.statement(),
+                    "supportRefs", unresolvedSupport.isEmpty()
+                            ? null : String.join(", ", unresolvedSupport))));
             edges.add(KgEdge.of(paperNode, "PROPOSES", contributionNode));
 
             if (notBlank(contribution.aboutName())) {
@@ -164,9 +176,8 @@ public class ChemAssembler {
                 }
             }
 
-            for (String localExperiment : contribution.supportedBy()) {
-                edges.add(KgEdge.of(contributionNode, "SUPPORTED_BY",
-                        "Experiment|" + paperId + "#" + localExperiment));
+            for (String id : resolvedSupport) {
+                edges.add(KgEdge.of(contributionNode, "SUPPORTED_BY", id));
             }
 
             Evidence evidence = contribution.evidence();

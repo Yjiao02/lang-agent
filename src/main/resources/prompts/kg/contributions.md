@@ -11,7 +11,8 @@
 每个贡献的 aboutKind 只能取：REACTION_TYPE、METHOD、CONCEPT、MOLECULE。
 aboutName 用论文中的正式名称（如 "DiploPhos"、"BUNNY"、"anionic phase-transfer catalysis"）。
 aboutDefinition 用一句中文说明它是什么；没有就空字符串。
-supportedBy 填实验的 localId 数组，最多 5 个；没有对应实验就空数组。
+supportedBy 只能填实验 localId（E1、E2…），不能填图号、表号或化合物编号（如 Figure 2、1j）。
+没有对应实验就填空数组。
 evidence.quote 必须逐字复制原文 15-200 字符。
 
 约束：

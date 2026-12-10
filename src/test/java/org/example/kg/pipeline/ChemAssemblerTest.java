@@ -129,4 +129,21 @@ class ChemAssemblerTest {
         assertTrue(batch.nodes().stream().anyMatch(n -> n.label().equals("Problem")));
         assertTrue(batch.nodes().stream().anyMatch(n -> n.label().equals("Technique")));
     }
+
+    @Test
+    void unresolvedSupportRefsBecomePropertyNotDanglingEdge() {
+        PaperMeta meta = new PaperMeta("Paper", List.of(), "JACS", 2026, "doi:10.1/w");
+        PaperProfile profile = new PaperProfile("RESEARCH", "NEW_METHOD", List.of(), List.of(), 0.9, "");
+        ExtractedContribution contribution = new ExtractedContribution("C1", "NEW_METHOD",
+                "claim without experiment id", "METHOD", "some method", "",
+                List.of("Figure 2"), null);
+
+        KgBatch batch = assembler.assemble("doi:10.1/w", meta, profile,
+                List.of(), List.of(contribution), PaperInsights.empty(), Map.of());
+
+        assertFalse(batch.edges().stream().anyMatch(e -> e.type().equals("SUPPORTED_BY")),
+                "unresolved references must not create edges");
+        assertTrue(batch.nodes().stream().anyMatch(n -> n.label().equals("Contribution")
+                && String.valueOf(n.props().get("supportRefs")).contains("Figure 2")));
+    }
 }
