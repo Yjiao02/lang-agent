@@ -25,6 +25,14 @@ public class BiblioQueryService {
         this.store = stores.biblio();
     }
 
+    public List<Map<String, Object>> papers() {
+        return store.nodesByLabel("Paper").stream()
+                .map(this::paperRow)
+                .sorted(java.util.Comparator.comparing(
+                        p -> String.valueOf(p.getOrDefault("year", ""))))
+                .toList();
+    }
+
     public Map<String, Object> paper(String paperId) {
         KgNode paper = store.node("Paper|" + paperId)
                 .orElseThrow(() -> new IllegalArgumentException("unknown paper " + paperId));

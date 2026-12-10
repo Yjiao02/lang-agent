@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh">
+<head>
+  <meta charset="utf-8"/>
+  <title>文献层知识图谱 · biblio</title>
+  <script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; display: flex; height: 100vh; }
+    #side { width: 380px; padding: 12px; border-right: 1px solid #ddd; overflow: auto; }
+    #net { flex: 1; }
+    h3 { margin: 0 0 4px; }
+    .sub { color: #666; font-size: 12px; margin-bottom: 10px; }
+    .stats { background: #f6f6f6; border-radius: 6px; padding: 8px; font-size: 12px; margin-bottom: 10px; }
+    #detail { white-space: pre-wrap; font-size: 12px; background: #fafafa; padding: 8px;
+              border-radius: 6px; border: 1px solid #eee; min-height: 80px; }
+    .legend span { display: inline-block; margin: 2px 8px 2px 0; font-size: 12px; }
+    .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; }
+    a { color: #2f6fed; font-size: 12px; }
+    button { padding: 6px 12px; cursor: pointer; margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+<div id="side">
+  <h3>文献层图谱</h3>
+  <div class="sub">Paper · Author · Venue —— 只含文献元数据，不含化学内容</div>
+  <div class="stats" id="stats">加载中…</div>
+  <div class="legend">
+    <span><i class="dot" style="background:#2f6fed"></i>Paper</span>
+    <span><i class="dot" style="background:#8e9aaf"></i>Author</span>
+    <span><i class="dot" style="background:#16a085"></i>Venue</span>
+  </div>
+  <button onclick="load()">刷新</button>
+  <div id="detail">点击节点查看属性</div>
+  <p><a href="/chem.html">→ 切换到化学层图谱</a></p>
+</div>
+<div id="net"></div>
+<script>
+  const colors = { Paper: "#2f6fed", Author: "#8e9aaf", Venue: "#16a085" };
+  let network = null;
+  let graph = { nodes: [], edges: [] };
+
+  async function load() {
+    const [stats, data] = await Promise.all([
+      fetch("/kg/biblio/stats").then(r => r.json()),
+      fetch("/kg/biblio/network").then(r => r.json())
+    ]);
+    graph = data;
+
+    document.getElementById("stats").textContent =
+      `论文 ${stats.papers} · 作者 ${stats.authors} · 期刊 ${stats.venues} · 边 ${stats.edges}`;
+
+    const degree = {};
+    data.edges.forEach(e => {
+      degree[e.from] = (degree[e.from] || 0) + 1;
+      degree[e.to] = (degree[e.to] || 0) + 1;
+    });
+
+    const nodes = new vis.DataSet(data.nodes.map(n => {
+      const label = n.label === "Paper"
+        ? truncate(n.props.title || n.key, 42)
+        : (n.props.name || n.key);
+      const size = n.label === "Paper" ? 26
+        : n.label === "Venue" ? 18
+        : Math.min(30, 10 + (degree[n.id] || 0) * 1.6);
+      return { id: n.id, label, group: n.label, color: colors[n.label] || "#999",
+               size, font: { size: n.label === "Paper" ? 12 : 10 },
+               title: n.label + " · " + n.key };
+    }));
+
+    const edges = new vis.DataSet(data.edges.map((e, i) => ({
+      id: "e" + i, from: e.from, to: e.to,
+      label: e.type, arrows: "to",
+      font: { size: 8, align: "middle", color: "#aaa" },
+      color: { color: "#d5d5d5", highlight: "#2f6fed" }
+    })));
+
+    if (network) network.destroy();
+    network = new vis.Network(document.getElementById("net"), { nodes, edges }, {
+      physics: { stabilization: true, barnesHut: { gravitationalConstant: -14000, springLength: 190 } },
+      interaction: { hover: true }
+    });
+    network.on("click", p => {
+      if (!p.nodes.length) return;
+      const node = graph.nodes.find(n => n.id === p.nodes[0]);
+      document.getElementById("detail").textContent =
+        node.label + "  " + node.key + "\n\n" + JSON.stringify(node.props, null, 2);
+    });
+  }
+
+  function truncate(text, n) {
+    return text.length > n ? text.slice(0, n - 1) + "…" : text;
+  }
+
+  load();
+</script>
+</body>
+</html>

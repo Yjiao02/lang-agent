@@ -27,6 +27,43 @@ public class GraphViewService {
         this.store = store;
     }
 
+    public Map<String, Object> wholeGraph() {
+        List<Map<String, Object>> nodes = new ArrayList<>();
+        for (KgNode node : store.nodesByLabel("Paper")) {
+            nodes.add(nodeRow(node));
+        }
+        for (String label : List.of("Author", "Venue", "Experiment", "Molecule",
+                "ReactionType", "Method", "Concept", "Contribution", "Evidence")) {
+            for (KgNode node : store.nodesByLabel(label)) {
+                nodes.add(nodeRow(node));
+            }
+        }
+
+        List<Map<String, Object>> edges = new ArrayList<>();
+        for (KgEdge edge : store.edges()) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("from", edge.fromId());
+            row.put("to", edge.toId());
+            row.put("type", edge.type());
+            row.put("props", edge.props());
+            edges.add(row);
+        }
+
+        Map<String, Object> view = new LinkedHashMap<>();
+        view.put("nodes", nodes);
+        view.put("edges", edges);
+        return view;
+    }
+
+    private Map<String, Object> nodeRow(KgNode node) {
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("id", node.id());
+        row.put("label", node.label());
+        row.put("key", node.key());
+        row.put("props", node.props());
+        return row;
+    }
+
     public Map<String, Object> paperGraph(String paperId, int depth) {
         String start = "Paper|" + paperId;
         if (store.node(start).isEmpty()) {

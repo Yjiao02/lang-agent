@@ -127,6 +127,16 @@ public class KgController {
         return biblioQueries.paper(paperId);
     }
 
+    @GetMapping("/biblio/papers")
+    public java.util.List<Map<String, Object>> biblioPapers() {
+        return biblioQueries.papers();
+    }
+
+    @GetMapping("/biblio/network")
+    public Map<String, Object> biblioNetwork() {
+        return biblioGraphView.wholeGraph();
+    }
+
     @GetMapping("/biblio/author")
     public Map<String, Object> biblioAuthor(@RequestParam String name) {
         return biblioQueries.authorPapers(name);

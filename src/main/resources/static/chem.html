@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="zh">
+<head>
+  <meta charset="utf-8"/>
+  <title>化学层知识图谱 · chem</title>
+  <script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; display: flex; height: 100vh; }
+    #side { width: 380px; padding: 12px; border-right: 1px solid #ddd; overflow: auto; }
+    #net { flex: 1; }
+    h3 { margin: 0 0 4px; }
+    .sub { color: #666; font-size: 12px; margin-bottom: 10px; }
+    .stats { background: #f6f6f6; border-radius: 6px; padding: 8px; font-size: 12px; margin-bottom: 10px; }
+    #detail { white-space: pre-wrap; font-size: 12px; background: #fafafa; padding: 8px;
+              border-radius: 6px; border: 1px solid #eee; min-height: 100px; }
+    .legend span { display: inline-block; margin: 2px 6px 2px 0; font-size: 12px; }
+    .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; }
+    select, input { width: 100%; padding: 6px; margin: 4px 0 8px; box-sizing: border-box; }
+    a { color: #2f6fed; font-size: 12px; }
+  </style>
+</head>
+<body>
+<div id="side">
+  <h3>化学层图谱</h3>
+  <div class="sub">Paper · Experiment · Molecule · ReactionType · Method · Concept · Contribution · Evidence</div>
+  <div class="stats" id="stats">加载中…</div>
+  <label class="sub">论文</label>
+  <select id="paper"></select>
+  <label class="sub">展开深度</label>
+  <input id="depth" type="number" value="1" min="1" max="3"/>
+  <div class="legend">
+    <span><i class="dot" style="background:#2f6fed"></i>Paper</span>
+    <span><i class="dot" style="background:#12a150"></i>Experiment</span>
+    <span><i class="dot" style="background:#e58e26"></i>Molecule</span>
+    <span><i class="dot" style="background:#9b59b6"></i>ReactionType</span>
+    <span><i class="dot" style="background:#16a085"></i>Method</span>
+    <span><i class="dot" style="background:#c0392b"></i>Concept</span>
+    <span><i class="dot" style="background:#d4a017"></i>Contribution</span>
+    <span><i class="dot" style="background:#7f8c8d"></i>Evidence</span>
+  </div>
+  <div id="detail">点击节点查看属性</div>
+  <p><a href="/biblio.html">→ 切换到文献层图谱</a></p>
+</div>
+<div id="net"></div>
+<script>
+  const colors = {
+    Paper: "#2f6fed", Experiment: "#12a150", Molecule: "#e58e26",
+    ReactionType: "#9b59b6", Method: "#16a085", Concept: "#c0392b",
+    Contribution: "#d4a017", Evidence: "#7f8c8d"
+  };
+  const sizes = {
+    Paper: 26, Experiment: 12, Molecule: 14, ReactionType: 18,
+    Method: 16, Concept: 16, Contribution: 18, Evidence: 8
+  };
+  const shapes = { Evidence: "box" };
+  let network = null;
+  let graph = { nodes: [], edges: [] };
+
+  async function loadPapers() {
+    const [papers, stats] = await Promise.all([
+      fetch("/kg/biblio/papers").then(r => r.json()),
+      fetch("/kg/chem/stats").then(r => r.json())
+    ]);
+    const select = document.getElementById("paper");
+    select.innerHTML = papers.map(p =>
+      `<option value="${p.paperId}">${(p.title || p.paperId).slice(0, 60)}</option>`).join("");
+    document.getElementById("stats").textContent =
+      `论文 ${stats["chem.papers"]} · 实验 ${stats["chem.experiments"]} · ` +
+      `分子 ${stats["chem.molecules"]} · 反应类型 ${stats["chem.reactionTypes"]} · ` +
+      `证据 ${stats["chem.evidence"]}`;
+    select.onchange = loadGraph;
+    await loadGraph();
+  }
+
+  async function loadGraph() {
+    const paperId = document.getElementById("paper").value;
+    const depth = document.getElementById("depth").value;
+    if (!paperId) return;
+    const response = await fetch(
+      `/kg/chem/graph?paperId=${encodeURIComponent(paperId)}&depth=${depth}`);
+    if (!response.ok) {
+      document.getElementById("detail").textContent = "加载失败：" + response.status;
+      return;
+    }
+    graph = await response.json();
+    if (graph.error) {
+      document.getElementById("detail").textContent = graph.error;
+      return;
+    }
+
+    const nodes = new vis.DataSet(graph.nodes.map(n => ({
+      id: n.id,
+      label: labelOf(n),
+      group: n.label,
+      shape: shapes[n.label] || "dot",
+      size: sizes[n.label] || 12,
+      color: colors[n.label] || "#999",
+      font: { size: n.label === "Paper" ? 12 : 9 },
+      title: n.label + " · " + n.key
+    })));
+    const edges = new vis.DataSet(graph.edges.map((e, i) => ({
+      id: "e" + i, from: e.from, to: e.to,
+      label: e.props && e.props.role ? e.props.role : e.type,
+      arrows: "to",
+      font: { size: 8, align: "middle", color: "#aaa" },
+      color: { color: "#d5d5d5", highlight: "#12a150" }
+    })));
+
+    if (network) network.destroy();
+    network = new vis.Network(document.getElementById("net"), { nodes, edges }, {
+      physics: { stabilization: true, barnesHut: { gravitationalConstant: -11000, springLength: 150 } },
+      interaction: { hover: true }
+    });
+    network.on("click", p => {
+      if (!p.nodes.length) return;
+      const node = graph.nodes.find(n => n.id === p.nodes[0]);
+      document.getElementById("detail").textContent =
+        node.label + "  " + node.key + "\n\n" + JSON.stringify(node.props, null, 2);
+    });
+  }
+
+  function labelOf(n) {
+    const p = n.props || {};
+    switch (n.label) {
+      case "Paper": return (p.title || n.key).slice(0, 30) + "…";
+      case "Experiment": return n.key.split("#").pop();
+      case "Evidence": return "p" + (p.page ?? "?");
+      case "Contribution": return (p.type || "C") + " " + short(p.statement);
+      case "ReactionType": case "Method": case "Concept": return short(p.name);
+      default: return short(p.name || n.key);
+    }
+  }
+
+  function short(text) {
+    if (!text) return "";
+    return text.length > 22 ? text.slice(0, 21) + "…" : text;
+  }
+
+  loadPapers();
+</script>
+</body>
+</html>
