@@ -4,21 +4,22 @@ import dev.langchain4j.agent.tool.P;
 import dev.langchain4j.agent.tool.Tool;
 import org.example.kg.model.KgEdge;
 import org.example.kg.model.KgNode;
+import org.example.kg.query.BiblioQueryService;
 import org.example.kg.query.KgQueryService;
 import org.example.kg.store.KgStore;
+import org.example.kg.store.KgStores;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
 /**
- * Read-only tools over the literature graph. Every tool returns compact text
- * (not raw JSON) so the answering model sees the key facts and IDs without
- * blowing up the prompt on a 17-experiment paper.
+ * Read-only tools over the two graphs. Bibliographic questions (authors,
+ * venues, years) go to the biblio graph; chemistry questions go to the chem
+ * graph. Tools return compact text, not raw JSON, to keep prompts small.
  */
 @Component("kgTools")
 public class KgTools {
@@ -26,27 +27,32 @@ public class KgTools {
     private static final int MAX_EXPERIMENTS = 20;
 
     private final KgQueryService queries;
-    private final KgStore store;
+    private final BiblioQueryService biblioQueries;
+    private final KgStore biblio;
+    private final KgStore chem;
 
-    public KgTools(KgQueryService queries, KgStore store) {
+    public KgTools(KgQueryService queries, BiblioQueryService biblioQueries, KgStores stores) {
         this.queries = queries;
-        this.store = store;
+        this.biblioQueries = biblioQueries;
+        this.biblio = stores.biblio();
+        this.chem = stores.chem();
     }
 
-    @Tool("Show knowledge-graph size: papers, experiments, contributions, molecules, reaction types, evidence.")
+    @Tool("Show graph size. Keys are prefixed biblio.* (papers, authors, venues) "
+            + "and chem.* (experiments, molecules, reaction types, contributions, evidence).")
     public String kgStats() {
-        Map<String, Object> stats = queries.stats();
-        return stats.entrySet().stream()
+        return queries.stats().entrySet().stream()
                 .map(e -> e.getKey() + "=" + e.getValue())
                 .collect(Collectors.joining(", "));
     }
 
-    @Tool("Search papers by title keyword. Returns paperId, title, year and primary goal.")
+    @Tool("Search papers by title keyword in the bibliographic graph. "
+            + "Returns paperId, title, year, venue.")
     public String searchPapers(@P("title keyword, e.g. DiploPhos or Suzuki") String keyword) {
-        String needle = keyword == null ? "" : keyword.toLowerCase(Locale.ROOT);
-        List<KgNode> hits = store.nodesByLabel("Paper").stream()
+        String needle = keyword == null ? "" : keyword.toLowerCase(java.util.Locale.ROOT);
+        List<KgNode> hits = biblio.nodesByLabel("Paper").stream()
                 .filter(n -> String.valueOf(n.props().getOrDefault("title", ""))
-                        .toLowerCase(Locale.ROOT).contains(needle))
+                        .toLowerCase(java.util.Locale.ROOT).contains(needle))
                 .toList();
         if (hits.isEmpty()) {
             return "no paper matches '" + keyword + "'";
@@ -54,17 +60,63 @@ public class KgTools {
         return hits.stream()
                 .map(n -> n.key() + " | " + n.props().getOrDefault("title", "")
                         + " | " + n.props().getOrDefault("year", "?")
-                        + " | " + n.props().getOrDefault("primaryGoal", "?"))
+                        + " | " + n.props().getOrDefault("venue", "?"))
                 .collect(Collectors.joining("\n"));
     }
 
-    @Tool("Get one paper: metadata, contributions, and a compact experiment list (id, yield, roles).")
+    @Tool("Bibliographic record for one paper: title, year, venue, authors. "
+            + "Use this for questions about who wrote or where it was published.")
+    public String biblioPaper(@P("paperId such as doi:10.1021/acscatal.6c05422") String paperId) {
+        Map<String, Object> paper;
+        try {
+            paper = biblioQueries.paper(paperId);
+        } catch (IllegalArgumentException e) {
+            return "paper not found in bibliographic graph: " + paperId;
+        }
+        return "paperId=" + paperId
+                + " | title=" + paper.getOrDefault("title", "")
+                + " | year=" + paper.getOrDefault("year", "?")
+                + " | venue=" + paper.getOrDefault("venue", "?")
+                + "\nauthors: " + paper.get("authors");
+    }
+
+    @Tool("List all papers written by an author, from the bibliographic graph.")
+    public String papersByAuthor(@P("author name as printed, e.g. Abigail G. Doyle") String author) {
+        Map<String, Object> result = biblioQueries.authorPapers(author);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> papers = (List<Map<String, Object>>) result.get("papers");
+        if (papers.isEmpty()) {
+            return "no papers found for author '" + author + "'";
+        }
+        return papers.stream()
+                .map(p -> p.get("paperId") + " | " + p.getOrDefault("title", "")
+                        + " | " + p.getOrDefault("year", "?")
+                        + " | " + p.getOrDefault("venue", "?"))
+                .collect(Collectors.joining("\n"));
+    }
+
+    @Tool("List all papers published in a venue, from the bibliographic graph.")
+    public String papersByVenue(@P("venue name, e.g. JACS or ACS Catal.") String venue) {
+        Map<String, Object> result = biblioQueries.venuePapers(venue);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> papers = (List<Map<String, Object>>) result.get("papers");
+        if (papers.isEmpty()) {
+            return "no papers found for venue '" + venue + "'";
+        }
+        return papers.stream()
+                .map(p -> p.get("paperId") + " | " + p.getOrDefault("title", "")
+                        + " | " + p.getOrDefault("year", "?"))
+                .collect(Collectors.joining("\n"));
+    }
+
+    @Tool("Chemistry record for one paper: contributions and a compact experiment list "
+            + "(id, yield, roles).")
     public String paperDetail(@P("paperId such as doi:10.1021/acscatal.6c05422") String paperId) {
         Map<String, Object> detail;
         try {
             detail = queries.paperDetail(paperId);
         } catch (IllegalArgumentException e) {
-            return "paper not found: " + paperId;
+            return "paper not found in chemistry graph: " + paperId;
         }
         @SuppressWarnings("unchecked")
         Map<String, Object> paper = (Map<String, Object>) detail.get("paper");
@@ -72,7 +124,6 @@ public class KgTools {
         sb.append("paperId=").append(paperId)
                 .append(" | title=").append(paper.getOrDefault("title", ""))
                 .append(" | year=").append(paper.getOrDefault("year", "?"))
-                .append(" | venue=").append(paper.getOrDefault("venue", "?"))
                 .append(" | primaryGoal=").append(paper.getOrDefault("primaryGoal", "?"))
                 .append("\ncontributions:\n");
 
@@ -138,16 +189,16 @@ public class KgTools {
 
     @Tool("Get the evidence quote and page behind one experiment id.")
     public String experimentEvidence(@P("experiment id like doi:...#E3") String experimentId) {
-        Optional<KgNode> experiment = store.node("Experiment|" + experimentId);
+        Optional<KgNode> experiment = chem.node("Experiment|" + experimentId);
         if (experiment.isEmpty()) {
             return "experiment not found: " + experimentId;
         }
         List<String> evidence = new ArrayList<>();
-        for (KgEdge edge : store.edgesFrom(experiment.get().id())) {
+        for (KgEdge edge : chem.edgesFrom(experiment.get().id())) {
             if (!edge.type().equals("EVIDENCE")) {
                 continue;
             }
-            store.node(edge.toId()).ifPresent(n -> evidence.add(
+            chem.node(edge.toId()).ifPresent(n -> evidence.add(
                     "page " + n.props().get("page") + " | " + n.props().get("quote")
                             + " | validated=" + n.props().get("validated")));
         }

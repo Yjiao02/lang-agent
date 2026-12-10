@@ -15,14 +15,15 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class PaperAssemblerTest {
+class ChemAssemblerTest {
 
-    private final PaperAssembler assembler = new PaperAssembler();
+    private final ChemAssembler assembler = new ChemAssembler();
 
     @Test
-    void buildsPaperExperimentAndContributionSubgraph() {
+    void buildsChemistrySubgraphWithoutAuthors() {
         PaperMeta meta = new PaperMeta("DiploPhos paper", List.of("A. Author", "B. Author"),
                 "ACS Catal.", 2026, "10.1021/acscatal.6c05422");
         PaperProfile profile = new PaperProfile("RESEARCH", "NEW_ENTITY", List.of(), List.of(), 0.9, "");
@@ -59,5 +60,8 @@ class PaperAssemblerTest {
         assertTrue(batch.nodes().stream()
                 .filter(n -> n.label().equals("Evidence"))
                 .allMatch(n -> Boolean.TRUE.equals(n.props().get("validated"))));
+        assertFalse(batch.nodes().stream().anyMatch(n -> n.label().equals("Author")),
+                "chemistry graph must not duplicate author nodes");
+        assertFalse(batch.edges().stream().anyMatch(e -> e.type().equals("AUTHORED_BY")));
     }
 }

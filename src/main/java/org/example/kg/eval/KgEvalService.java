@@ -6,6 +6,7 @@ import org.example.kg.model.KgEdge;
 import org.example.kg.model.KgNode;
 import org.example.kg.pipeline.NameNormalizer;
 import org.example.kg.store.KgStore;
+import org.example.kg.store.KgStores;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -37,8 +38,8 @@ public class KgEvalService {
     private final KgStore store;
     private final ObjectMapper mapper = new ObjectMapper();
 
-    public KgEvalService(KgStore store) {
-        this.store = store;
+    public KgEvalService(KgStores stores) {
+        this.store = stores.chem();
     }
 
     public Map<String, Object> evaluate(Path goldPath) throws IOException {

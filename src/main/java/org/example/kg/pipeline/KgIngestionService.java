@@ -5,12 +5,11 @@ import org.example.kg.analyze.SkillPlanner;
 import org.example.kg.llm.LlmExtractionClient;
 import org.example.kg.model.ExtractedContribution;
 import org.example.kg.model.ExtractedExperiment;
-import org.example.kg.model.KgBatch;
 import org.example.kg.model.PageText;
 import org.example.kg.model.PaperMeta;
 import org.example.kg.model.PaperProfile;
 import org.example.kg.parse.PdfPageLoader;
-import org.example.kg.store.KgStore;
+import org.example.kg.store.KgStores;
 import org.example.kg.validate.NumericValidator;
 import org.springframework.stereotype.Service;
 
@@ -31,20 +30,23 @@ public class KgIngestionService {
 
     private final PdfPageLoader loader;
     private final LlmExtractionClient llm;
-    private final PaperAssembler assembler;
-    private final KgStore store;
+    private final BiblioAssembler biblioAssembler;
+    private final ChemAssembler chemAssembler;
+    private final KgStores stores;
     private final KgJobRegistry jobs;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
 
     public KgIngestionService(PdfPageLoader loader,
                               LlmExtractionClient llm,
-                              PaperAssembler assembler,
-                              KgStore store,
+                              BiblioAssembler biblioAssembler,
+                              ChemAssembler chemAssembler,
+                              KgStores stores,
                               KgJobRegistry jobs) {
         this.loader = loader;
         this.llm = llm;
-        this.assembler = assembler;
-        this.store = store;
+        this.biblioAssembler = biblioAssembler;
+        this.chemAssembler = chemAssembler;
+        this.stores = stores;
         this.jobs = jobs;
     }
 
@@ -85,6 +87,11 @@ public class KgIngestionService {
         jobs.finish(jobId);
     }
 
+    /**
+     * Bibliographic write happens first and on its own. If chemistry
+     * extraction then times out or returns junk, the paper still exists in
+     * the literature graph and can be re-processed later.
+     */
     public Map<String, Object> ingestOne(Path pdf) {
         List<PageText> pages = loader.load(pdf.toFile());
         String docId = sha1(pdf);
@@ -92,6 +99,8 @@ public class KgIngestionService {
         PaperMeta meta = llm.extractMetadata(docId, pages);
         String paperId = meta.doi() != null && !meta.doi().isBlank()
                 ? "doi:" + meta.doi() : "sha:" + docId;
+
+        stores.biblio().upsert(biblioAssembler.assemble(paperId, meta));
 
         PaperProfile profile = llm.analyzePurpose(docId, pages);
         List<Skill> skills = SkillPlanner.plan(profile);
@@ -108,8 +117,8 @@ public class KgIngestionService {
         Map<Integer, String> pageTexts = new LinkedHashMap<>();
         pages.forEach(p -> pageTexts.put(p.page(), p.text()));
 
-        KgBatch batch = assembler.assemble(paperId, meta, profile, valid, contributions, pageTexts);
-        store.upsert(batch);
+        stores.chem().upsert(chemAssembler.assemble(
+                paperId, meta, profile, valid, contributions, pageTexts));
 
         Map<String, Object> outcome = new LinkedHashMap<>();
         outcome.put("paperId", paperId);

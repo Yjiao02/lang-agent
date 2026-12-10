@@ -2,12 +2,9 @@ package org.example.kg.store;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.example.kg.config.KgProperties;
 import org.example.kg.model.KgBatch;
 import org.example.kg.model.KgEdge;
 import org.example.kg.model.KgNode;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -24,11 +21,10 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Default backend: a JSON snapshot with atomic replace. All queries are
- * answered from memory; the file is only a durability boundary. Swap for
- * Neo4jKgStore when Docker is available.
+ * JSON snapshot backend with atomic replace. All queries are answered from
+ * memory; the file is only a durability boundary. One instance per graph
+ * (biblio / chem); see {@link KgStores}.
  */
-@Component
 public class JsonFileKgStore implements KgStore {
 
     private final Path file;
@@ -36,16 +32,10 @@ public class JsonFileKgStore implements KgStore {
     private final Map<String, KgNode> nodes = new LinkedHashMap<>();
     private final Map<String, KgEdge> edges = new LinkedHashMap<>();
 
-    @Autowired
-    public JsonFileKgStore(KgProperties props) {
-        this(Path.of(props.storePath()));
-    }
-
     public JsonFileKgStore(Path file) {
         this.file = file;
         load();
     }
-
     @Override
     public synchronized void upsert(KgBatch batch) {
         for (KgNode node : batch.nodes()) {

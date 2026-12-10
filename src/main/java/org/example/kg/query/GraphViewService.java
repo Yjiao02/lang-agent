@@ -3,7 +3,6 @@ package org.example.kg.query;
 import org.example.kg.model.KgEdge;
 import org.example.kg.model.KgNode;
 import org.example.kg.store.KgStore;
-import org.springframework.stereotype.Service;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -14,7 +13,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-@Service
+/**
+ * Builds a vis-network subgraph from one store. The caller chooses the store,
+ * which keeps the bibliographic and chemistry graphs from bleeding together.
+ */
 public class GraphViewService {
 
     private static final int MAX_NODES = 200;
@@ -27,6 +29,10 @@ public class GraphViewService {
 
     public Map<String, Object> paperGraph(String paperId, int depth) {
         String start = "Paper|" + paperId;
+        if (store.node(start).isEmpty()) {
+            return Map.of("paperId", paperId, "error", "unknown paper in this graph");
+        }
+
         Set<String> visited = new LinkedHashSet<>();
         Deque<String> queue = new ArrayDeque<>();
         Deque<Integer> levels = new ArrayDeque<>();

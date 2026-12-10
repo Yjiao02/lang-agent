@@ -5,7 +5,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "kg")
 public record KgProperties(
         String literaturePath,
-        String storePath,
+        String biblioStorePath,
+        String chemStorePath,
         String cachePath,
         String goldPath,
         Integer maxPages,
@@ -16,8 +17,14 @@ public record KgProperties(
         return literaturePath == null ? "literature" : literaturePath;
     }
 
-    public String storePath() {
-        return storePath == null ? "data/kg/graph.json" : storePath;
+    /** Bibliographic graph: papers, authors, venues, citations. */
+    public String biblioStorePath() {
+        return biblioStorePath == null ? "data/kg/biblio.json" : biblioStorePath;
+    }
+
+    /** Chemistry graph: experiments, molecules, reactions, contributions, evidence. */
+    public String chemStorePath() {
+        return chemStorePath == null ? "data/kg/chem.json" : chemStorePath;
     }
 
     public String cachePath() {

@@ -4,6 +4,7 @@ import org.example.kg.model.KgBatch;
 import org.example.kg.model.KgEdge;
 import org.example.kg.model.KgNode;
 import org.example.kg.store.JsonFileKgStore;
+import org.example.kg.store.KgStores;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -36,7 +37,7 @@ class KgEvalServiceTest {
                 {"paperId":"doi:10.1/x","page":4,"compound":"1z","yieldPct":50.0}
                 """);
 
-        Map<String, Object> report = new KgEvalService(store).evaluate(gold);
+        Map<String, Object> report = new KgEvalService(new KgStores(store, store)).evaluate(gold);
         assertEquals(2, report.get("goldRows"));
         assertEquals(1, report.get("yieldMatched"));
         assertEquals(1, report.get("compoundMatched"));

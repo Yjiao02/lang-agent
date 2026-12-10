@@ -4,6 +4,7 @@ import org.example.kg.model.KgEdge;
 import org.example.kg.model.KgNode;
 import org.example.kg.pipeline.NameNormalizer;
 import org.example.kg.store.KgStore;
+import org.example.kg.store.KgStores;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -13,41 +14,75 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+/**
+ * Combined read model over two graphs. Chemistry facts come from the chem
+ * graph; title/year/venue/authors are overlaid from the bibliographic graph so
+ * callers do not have to know about the split.
+ */
 @Service
 public class KgQueryService {
 
-    private final KgStore store;
+    private final KgStore biblio;
+    private final KgStore chem;
 
-    public KgQueryService(KgStore store) {
-        this.store = store;
+    public KgQueryService(KgStores stores) {
+        this.biblio = stores.biblio();
+        this.chem = stores.chem();
     }
 
     public Map<String, Object> paperDetail(String paperId) {
-        KgNode paper = store.node("Paper|" + paperId)
-                .orElseThrow(() -> new IllegalArgumentException("unknown paper " + paperId));
+        KgNode chemPaper = chem.node("Paper|" + paperId).orElse(null);
+        KgNode biblioPaper = biblio.node("Paper|" + paperId).orElse(null);
+        if (chemPaper == null && biblioPaper == null) {
+            throw new IllegalArgumentException("unknown paper " + paperId);
+        }
+
+        Map<String, Object> props = new LinkedHashMap<>();
+        if (chemPaper != null) {
+            props.putAll(chemPaper.props());
+        }
+        if (biblioPaper != null) {
+            props.putAll(biblioPaper.props());
+        }
 
         Map<String, Object> view = new LinkedHashMap<>();
-        view.put("paper", paper.props());
+        view.put("paper", props);
+        view.put("paperId", paperId);
+        view.put("contributions", contributions(paperId));
+        view.put("experiments", experiments(paperId));
+        view.put("authors", authors(paperId));
+        return view;
+    }
 
+    public List<Map<String, Object>> authors(String paperId) {
+        return biblio.edgesFrom("Paper|" + paperId).stream()
+                .filter(e -> e.type().equals("AUTHORED_BY"))
+                .map(e -> biblio.node(e.toId()).map(KgNode::props).orElse(Map.<String, Object>of()))
+                .toList();
+    }
+
+    public List<Map<String, Object>> experiments(String paperId) {
         List<Map<String, Object>> experiments = new ArrayList<>();
-        for (KgEdge edge : store.edgesFrom(paper.id())) {
+        for (KgEdge edge : chem.edgesFrom("Paper|" + paperId)) {
             if (edge.type().equals("REPORTS")) {
-                store.node(edge.toId()).ifPresent(node -> experiments.add(experimentView(node)));
+                chem.node(edge.toId()).ifPresent(node -> experiments.add(experimentView(node)));
             }
         }
-        view.put("experiments", experiments);
+        return experiments;
+    }
 
+    public List<Map<String, Object>> contributions(String paperId) {
         List<Map<String, Object>> contributions = new ArrayList<>();
-        for (KgEdge edge : store.edgesFrom(paper.id())) {
+        for (KgEdge edge : chem.edgesFrom("Paper|" + paperId)) {
             if (edge.type().equals("PROPOSES")) {
-                store.node(edge.toId()).ifPresent(node -> {
+                chem.node(edge.toId()).ifPresent(node -> {
                     Map<String, Object> contribution = new LinkedHashMap<>(node.props());
                     contribution.put("id", node.key());
-                    contribution.put("targets", store.edgesFrom(node.id()).stream()
+                    contribution.put("targets", chem.edgesFrom(node.id()).stream()
                             .filter(e -> e.type().equals("ABOUT"))
                             .map(KgEdge::toId)
                             .toList());
-                    contribution.put("supportedBy", store.edgesFrom(node.id()).stream()
+                    contribution.put("supportedBy", chem.edgesFrom(node.id()).stream()
                             .filter(e -> e.type().equals("SUPPORTED_BY"))
                             .map(KgEdge::toId)
                             .toList());
@@ -55,23 +90,17 @@ public class KgQueryService {
                 });
             }
         }
-        view.put("contributions", contributions);
-
-        view.put("authors", store.edgesFrom(paper.id()).stream()
-                .filter(e -> e.type().equals("AUTHORED_BY"))
-                .map(e -> store.node(e.toId()).map(KgNode::props).orElse(Map.<String, Object>of()))
-                .toList());
-        return view;
+        return contributions;
     }
 
     public Map<String, Object> substrateReactions(String name) {
         String moleculeId = "Molecule|" + NameNormalizer.key("molecule", name);
         List<Map<String, Object>> reactions = new ArrayList<>();
-        for (KgEdge edge : store.edgesTo(moleculeId)) {
+        for (KgEdge edge : chem.edgesTo(moleculeId)) {
             if (!edge.type().equals("HAS_ROLE") || !"SUBSTRATE".equals(edge.props().get("role"))) {
                 continue;
             }
-            store.node(edge.fromId()).ifPresent(experiment -> {
+            chem.node(edge.fromId()).ifPresent(experiment -> {
                 Map<String, Object> row = experimentView(experiment);
                 row.put("paper", paperOf(experiment).map(KgNode::props)
                         .orElse(Map.<String, Object>of()));
@@ -90,11 +119,11 @@ public class KgQueryService {
                 : "Molecule|" + NameNormalizer.key("molecule", name);
         List<Map<String, Object>> rows = new ArrayList<>();
         java.util.Set<String> seen = new java.util.LinkedHashSet<>();
-        for (KgEdge edge : store.edgesTo(moleculeId)) {
+        for (KgEdge edge : chem.edgesTo(moleculeId)) {
             if (!edge.type().equals("HAS_ROLE")) {
                 continue;
             }
-            store.node(edge.fromId()).ifPresent(experiment -> {
+            chem.node(edge.fromId()).ifPresent(experiment -> {
                 if (!seen.add(experiment.id())) {
                     return;
                 }
@@ -119,11 +148,11 @@ public class KgQueryService {
         String typeId = "ReactionType|" + NameNormalizer.key("rt", name);
         List<Double> yields = new ArrayList<>();
         List<Map<String, Object>> experiments = new ArrayList<>();
-        for (KgEdge edge : store.edgesTo(typeId)) {
+        for (KgEdge edge : chem.edgesTo(typeId)) {
             if (!edge.type().equals("HAS_TYPE")) {
                 continue;
             }
-            store.node(edge.fromId()).ifPresent(node -> {
+            chem.node(edge.fromId()).ifPresent(node -> {
                 experiments.add(experimentView(node));
                 Object value = node.props().get("yieldPct");
                 if (value instanceof Number number) {
@@ -142,27 +171,44 @@ public class KgQueryService {
         return view;
     }
 
+    /**
+     * Flat, prefixed counts so a single tool call can answer "how big is the
+     * graph" without the caller knowing about the two-store split.
+     */
     public Map<String, Object> stats() {
         Map<String, Object> view = new LinkedHashMap<>();
-        for (String label : List.of("Paper", "Author", "Venue", "Experiment", "Molecule",
-                "ReactionType", "Method", "Concept", "Contribution", "Evidence")) {
-            view.put(label, store.nodesByLabel(label).size());
+        view.put("biblio.papers", biblio.nodesByLabel("Paper").size());
+        view.put("biblio.authors", biblio.nodesByLabel("Author").size());
+        view.put("biblio.venues", biblio.nodesByLabel("Venue").size());
+        view.put("biblio.edges", biblio.edges().size());
+
+        view.put("chem.papers", chem.nodesByLabel("Paper").size());
+        for (String label : List.of("Experiment", "Molecule", "ReactionType",
+                "Method", "Concept", "Contribution", "Evidence")) {
+            view.put("chem." + decapitalize(label), chem.nodesByLabel(label).size());
         }
-        view.put("edges", store.edges().size());
-        view.put("evidenceValidated", store.nodesByLabel("Evidence").stream()
+        view.put("chem.edges", chem.edges().size());
+        view.put("chem.evidenceValidated", chem.nodesByLabel("Evidence").stream()
                 .filter(n -> Boolean.TRUE.equals(n.props().get("validated")))
                 .count());
         return view;
+    }
+
+    private static String decapitalize(String value) {
+        if (value.equals("Evidence")) {
+            return "evidence";
+        }
+        return Character.toLowerCase(value.charAt(0)) + value.substring(1) + "s";
     }
 
     private Map<String, Object> experimentView(KgNode experiment) {
         Map<String, Object> row = new LinkedHashMap<>(experiment.props());
         row.put("id", experiment.key());
         Map<String, String> roles = new LinkedHashMap<>();
-        for (KgEdge edge : store.edgesFrom(experiment.id())) {
+        for (KgEdge edge : chem.edgesFrom(experiment.id())) {
             if (edge.type().equals("HAS_ROLE")) {
                 String role = String.valueOf(edge.props().get("role"));
-                store.node(edge.toId())
+                chem.node(edge.toId())
                         .ifPresent(n -> roles.put(role, String.valueOf(n.props().get("name"))));
             }
         }
@@ -171,9 +217,9 @@ public class KgQueryService {
     }
 
     private Optional<KgNode> paperOf(KgNode experiment) {
-        return store.edgesTo(experiment.id()).stream()
+        return chem.edgesTo(experiment.id()).stream()
                 .filter(e -> e.type().equals("REPORTS"))
                 .findFirst()
-                .flatMap(e -> store.node(e.fromId()));
+                .flatMap(e -> chem.node(e.fromId()));
     }
 }

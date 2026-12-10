@@ -15,7 +15,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-public class PaperAssembler {
+/**
+ * Chemistry-content graph: experiments, molecules, reaction types, methods,
+ * concepts, contributions and their evidence. The Paper node here is only a
+ * projection (id/title/year) so the graph is self-sufficient for display;
+ * authors and venue live in the bibliographic graph.
+ */
+public class ChemAssembler {
 
     public KgBatch assemble(String paperId,
                             PaperMeta meta,
@@ -30,25 +36,9 @@ public class PaperAssembler {
         nodes.add(KgNode.of("Paper", paperId, map(
                 "title", meta.title(),
                 "year", meta.year(),
-                "venue", meta.venue(),
                 "doi", meta.doi(),
                 "paperType", profile == null ? null : profile.paperType(),
                 "primaryGoal", profile == null ? null : profile.primaryGoal())));
-
-        if (notBlank(meta.venue())) {
-            String venueKey = NameNormalizer.key("venue", meta.venue());
-            nodes.add(KgNode.of("Venue", venueKey, map("name", meta.venue().strip())));
-            edges.add(KgEdge.of(paperNode, "PUBLISHED_IN", "Venue|" + venueKey));
-        }
-
-        for (String author : meta.authors()) {
-            if (!notBlank(author)) {
-                continue;
-            }
-            String authorKey = NameNormalizer.key("author", author);
-            nodes.add(KgNode.of("Author", authorKey, map("name", author.strip())));
-            edges.add(KgEdge.of(paperNode, "AUTHORED_BY", "Author|" + authorKey));
-        }
 
         int counter = 0;
         for (ExtractedExperiment experiment : experiments) {

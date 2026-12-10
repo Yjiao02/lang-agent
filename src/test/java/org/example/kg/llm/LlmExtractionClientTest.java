@@ -18,7 +18,9 @@ class LlmExtractionClientTest {
     Path tempDir;
 
     private KgProperties props() {
-        return new KgProperties("literature", tempDir.resolve("graph.json").toString(),
+        return new KgProperties("literature",
+                tempDir.resolve("biblio.json").toString(),
+                tempDir.resolve("chem.json").toString(),
                 tempDir.toString(), "data/gold/experiments.jsonl", 10, 0.5);
     }
 

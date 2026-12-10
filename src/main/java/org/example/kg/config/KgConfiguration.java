@@ -11,11 +11,16 @@ import org.example.kg.llm.LlmExtractionClient;
 import org.example.kg.llm.MetadataAgent;
 import org.example.kg.llm.PurposeAgent;
 import org.example.kg.parse.PdfPageLoader;
-import org.example.kg.pipeline.PaperAssembler;
+import org.example.kg.pipeline.BiblioAssembler;
+import org.example.kg.pipeline.ChemAssembler;
+import org.example.kg.store.JsonFileKgStore;
+import org.example.kg.store.KgStores;
 import org.example.kg.tool.KgTools;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+
+import java.nio.file.Path;
 
 @Configuration
 @EnableConfigurationProperties(KgProperties.class)
@@ -31,9 +36,26 @@ public class KgConfiguration {
         return new JsonExtractor(objectMapper);
     }
 
+    /**
+     * Two independent graphs sharing only paperId. The bibliographic graph is
+     * written before any chemistry LLM call, so a chemistry failure (timeout,
+     * junk JSON) never loses the paper's metadata.
+     */
     @Bean
-    PaperAssembler paperAssembler() {
-        return new PaperAssembler();
+    KgStores kgStores(KgProperties props) {
+        return new KgStores(
+                new JsonFileKgStore(Path.of(props.biblioStorePath())),
+                new JsonFileKgStore(Path.of(props.chemStorePath())));
+    }
+
+    @Bean
+    BiblioAssembler biblioAssembler() {
+        return new BiblioAssembler();
+    }
+
+    @Bean
+    ChemAssembler chemAssembler() {
+        return new ChemAssembler();
     }
 
     @Bean
