@@ -1,7 +1,7 @@
 package org.example.kg.solve;
 
 import org.example.kg.external.LiteratureSearch;
-import org.example.kg.external.OpenAlexWork;
+import org.example.kg.external.LiteratureWork;
 import org.example.kg.model.KgEdge;
 import org.example.kg.model.KgNode;
 import org.example.kg.pipeline.NameNormalizer;
@@ -38,21 +38,24 @@ import java.util.stream.Collectors;
 public class SolveService {
 
     private static final int MAX_LOCAL_OPTIONS = 3;
-    private static final int MAX_EXTERNAL = 8;
+    private static final int MAX_EXTERNAL_PER_SOURCE = 6;
+    private static final int MAX_EXTERNAL_TOTAL = 10;
 
     private final KgStore chem;
-    private final LiteratureSearch literature;
+    private final List<LiteratureSearch> sources;
 
-    public SolveService(KgStores stores, LiteratureSearch literature) {
+    public SolveService(KgStores stores, List<LiteratureSearch> sources) {
         this.chem = stores.chem();
-        this.literature = literature;
+        this.sources = sources.stream()
+                .sorted(Comparator.comparingInt(LiteratureSearch::order))
+                .toList();
     }
 
     public Map<String, Object> solve(String question) {
         List<KgNode> matched = matchNodes(question);
         List<Map<String, Object>> options = localOptions(matched);
         String query = searchQuery(question, matched);
-        List<OpenAlexWork> works = literature.search(query, MAX_EXTERNAL);
+        List<LiteratureWork> works = collectExternal(query);
 
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("question", question);
@@ -220,19 +223,41 @@ public class SolveService {
                 .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
+    /**
+     * Use only the best-matching reaction type. Concatenating every match pulled
+     * unrelated reactions (e.g. cross-electrophile coupling) into a Suzuki query.
+     */
     private String searchQuery(String question, List<KgNode> matched) {
-        String entityQuery = matched.stream()
+        return matched.stream()
                 .filter(node -> node.label().equals("ReactionType"))
                 .map(node -> String.valueOf(node.props().getOrDefault("name", "")))
                 .filter(name -> !name.isBlank())
-                .distinct()
-                .collect(Collectors.joining(" "));
-        return entityQuery.isBlank() ? question : entityQuery;
+                .findFirst()
+                .orElse(question);
     }
 
     // ---------- synthesis ----------
 
-    private List<String> inference(List<Map<String, Object>> options, List<OpenAlexWork> works) {
+    /**
+     * Query every configured source in order and de-duplicate by DOI (or title
+     * when DOI is missing). First writer wins, so OpenAlex keeps priority for
+     * records that also appear in Crossref.
+     */
+    private List<LiteratureWork> collectExternal(String query) {
+        Map<String, LiteratureWork> unique = new LinkedHashMap<>();
+        for (LiteratureSearch source : sources) {
+            for (LiteratureWork work : source.search(query, MAX_EXTERNAL_PER_SOURCE)) {
+                String key = NameNormalizer.normalize(work.title());
+                if (key.isBlank()) {
+                    key = work.doi() == null ? "" : work.doi().toLowerCase(java.util.Locale.ROOT);
+                }
+                unique.putIfAbsent(key, work);
+            }
+        }
+        return unique.values().stream().limit(MAX_EXTERNAL_TOTAL).toList();
+    }
+
+    private List<String> inference(List<Map<String, Object>> options, List<LiteratureWork> works) {
         List<String> inference = new ArrayList<>();
         if (!options.isEmpty()) {
             inference.add("先按图谱内方案做 1 组对照（0.1 mmol），保持催化剂/配体/碱不变，"
@@ -248,7 +273,7 @@ public class SolveService {
         return inference;
     }
 
-    private List<String> limitations(List<Map<String, Object>> options, List<OpenAlexWork> works) {
+    private List<String> limitations(List<Map<String, Object>> options, List<LiteratureWork> works) {
         List<String> limitations = new ArrayList<>();
         limitations.add("本地方案来自抽取的实验记录，产率为抽取值，可能存在误差。");
         if (!works.isEmpty()) {
@@ -261,8 +286,9 @@ public class SolveService {
         return limitations;
     }
 
-    private Map<String, Object> workView(OpenAlexWork work) {
+    private Map<String, Object> workView(LiteratureWork work) {
         Map<String, Object> row = new LinkedHashMap<>();
+        row.put("source", work.source());
         row.put("title", work.title());
         row.put("doi", work.doi());
         row.put("year", work.year());

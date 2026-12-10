@@ -8,5 +8,10 @@ import java.util.List;
  */
 public interface LiteratureSearch {
 
-    List<OpenAlexWork> search(String query, int limit);
+    List<LiteratureWork> search(String query, int limit);
+
+    /** Lower runs first; OpenAlex (abstracts) should win de-duplication. */
+    default int order() {
+        return 10;
+    }
 }

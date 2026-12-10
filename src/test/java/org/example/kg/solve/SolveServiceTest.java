@@ -1,7 +1,7 @@
 package org.example.kg.solve;
 
 import org.example.kg.external.LiteratureSearch;
-import org.example.kg.external.OpenAlexWork;
+import org.example.kg.external.LiteratureWork;
 import org.example.kg.model.KgBatch;
 import org.example.kg.model.KgEdge;
 import org.example.kg.model.KgNode;
@@ -46,11 +46,11 @@ class SolveServiceTest {
                                 "Molecule|molecule:diplophos", Map.of("role", "LIGAND")))));
 
         JsonFileKgStore biblio = new JsonFileKgStore(tempDir.resolve("biblio.json"));
-        LiteratureSearch literature = (query, limit) -> List.of(new OpenAlexWork(
-                "https://openalex.org/W1", "10.1/abc", "External paper", 2025, 42,
+        LiteratureSearch literature = (query, limit) -> List.of(new LiteratureWork(
+                "openalex", "https://openalex.org/W1", "10.1/abc", "External paper", 2025, 42,
                 "JACS", List.of("A. Author"), "An abstract about Suzuki coupling."));
 
-        Map<String, Object> result = new SolveService(new KgStores(biblio, chem), literature)
+        Map<String, Object> result = new SolveService(new KgStores(biblio, chem), List.of(literature))
                 .solve("How to improve Ni-catalyzed Suzuki coupling?");
 
         @SuppressWarnings("unchecked")

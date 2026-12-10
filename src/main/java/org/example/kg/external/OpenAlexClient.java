@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -32,9 +33,19 @@ public class OpenAlexClient implements LiteratureSearch {
 
     private final RestClient http = RestClient.builder().baseUrl("https://api.openalex.org").build();
     private final ObjectMapper mapper = new ObjectMapper();
+    private final String apiKey;
+
+    public OpenAlexClient(@Value("${kg.openalex-key:}") String apiKey) {
+        this.apiKey = apiKey == null ? "" : apiKey.trim();
+    }
 
     @Override
-    public List<OpenAlexWork> search(String query, int limit) {
+    public int order() {
+        return 0;
+    }
+
+    @Override
+    public List<LiteratureWork> search(String query, int limit) {
         if (query == null || query.isBlank()) {
             return List.of();
         }
@@ -48,13 +59,18 @@ public class OpenAlexClient implements LiteratureSearch {
         }
         try {
             JsonNode root = http.get()
-                    .uri(builder -> builder.path("/works")
-                            .queryParam("search", query)
-                            .queryParam("per-page", Math.min(limit, 25))
-                            .build())
+                    .uri(builder -> {
+                        builder.path("/works")
+                                .queryParam("search", query)
+                                .queryParam("per-page", Math.min(limit, 25));
+                        if (!apiKey.isBlank()) {
+                            builder.queryParam("api_key", apiKey);
+                        }
+                        return builder.build();
+                    })
                     .retrieve()
                     .body(JsonNode.class);
-            List<OpenAlexWork> works = new ArrayList<>();
+            List<LiteratureWork> works = new ArrayList<>();
             if (root != null) {
                 root.path("results").forEach(node -> works.add(toWork(node)));
             }
@@ -66,15 +82,19 @@ public class OpenAlexClient implements LiteratureSearch {
         }
     }
 
-    private OpenAlexWork toWork(JsonNode node) {
+    private LiteratureWork toWork(JsonNode node) {
         List<String> authors = new ArrayList<>();
         node.path("authorships").forEach(a ->
                 authors.add(a.path("author").path("display_name").asText("")));
         String venue = node.path("primary_location").path("source").path("display_name").asText("");
         String doi = node.path("doi").asText("");
-        return new OpenAlexWork(
+        if (doi.startsWith("https://doi.org/")) {
+            doi = doi.substring("https://doi.org/".length());
+        }
+        return new LiteratureWork(
+                "openalex",
                 node.path("id").asText(""),
-                doi.startsWith("https://doi.org/") ? doi.substring("https://doi.org/".length()) : doi,
+                doi,
                 node.path("title").asText(""),
                 node.path("publication_year").isNumber() ? node.path("publication_year").asInt() : null,
                 node.path("cited_by_count").isNumber() ? node.path("cited_by_count").asInt() : null,
@@ -94,12 +114,13 @@ public class OpenAlexClient implements LiteratureSearch {
         return String.join(" ", words.values());
     }
 
-    private List<OpenAlexWork> readCache(Path file) throws IOException {
+    private List<LiteratureWork> readCache(Path file) throws IOException {
         JsonNode root = mapper.readTree(file.toFile());
-        List<OpenAlexWork> works = new ArrayList<>();
+        List<LiteratureWork> works = new ArrayList<>();
         if (root.isArray()) {
-            root.forEach(node -> works.add(new OpenAlexWork(
-                    node.path("openalexId").asText(""),
+            root.forEach(node -> works.add(new LiteratureWork(
+                    node.path("source").asText("openalex"),
+                    node.path("externalId").asText(""),
                     node.path("doi").asText(""),
                     node.path("title").asText(""),
                     node.path("year").isNumber() ? node.path("year").asInt() : null,
@@ -113,7 +134,7 @@ public class OpenAlexClient implements LiteratureSearch {
         return works;
     }
 
-    private void writeCache(Path file, List<OpenAlexWork> works) {
+    private void writeCache(Path file, List<LiteratureWork> works) {
         try {
             Files.createDirectories(file.getParent());
             mapper.writerWithDefaultPrettyPrinter().writeValue(file.toFile(), works);

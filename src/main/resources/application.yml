@@ -49,3 +49,10 @@ kg:
   gold-path: data/gold/experiments.jsonl
   max-pages: 10
   min-confidence: 0.5
+  # Google Scholar sidecar (chem-service/scholar_service.py). Off by default:
+  # scholar.google.com is unreachable on many networks, and scraping it is subject
+  # to Google's ToS. Enable only where you control access.
+  scholar-enabled: false
+  scholar-url: http://localhost:8099
+  # OpenAlex is free but shared per-IP without a key; a key lifts the daily budget.
+  openalex-key: ${OPENALEX_KEY:}

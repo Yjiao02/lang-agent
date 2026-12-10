@@ -88,7 +88,7 @@
 
     const external = (data.external || []).map(w => `
       <article class="card">
-        <div class="kicker">外部 · ${escapeHtml(w.venue || "unknown venue")} ${w.year ?? ""}</div>
+        <div class="kicker">外部 · ${escapeHtml(w.source || "?")} · ${escapeHtml(w.venue || "unknown venue")} ${w.year ?? ""}</div>
         <div class="title">${escapeHtml(w.title || "(no title)")}</div>
         <div class="meta">被引 ${w.citedBy ?? "?"} · DOI ${escapeHtml(w.doi || "?")}</div>
         <div class="abstract">${escapeHtml(w.abstractSnippet || "无摘要")}</div>
