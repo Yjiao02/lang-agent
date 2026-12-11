@@ -26,7 +26,7 @@ import java.util.List;
  * a burst of questions stays well inside the polite pool.</p>
  */
 @Component
-public class OpenAlexClient implements LiteratureSearch {
+public class OpenAlexClient implements LiteratureSearch, FieldSearch {
 
     private static final Logger log = LoggerFactory.getLogger(OpenAlexClient.class);
     private static final Path CACHE_DIR = Path.of("data/kg/openalex");
@@ -80,6 +80,69 @@ public class OpenAlexClient implements LiteratureSearch {
             log.warn("openalex search failed for '{}': {}", query, e.getMessage());
             return List.of();
         }
+    }
+
+    /**
+     * One page of a field corpus. Uses OpenAlex cursor pagination so a topic
+     * can be walked to a reproducible boundary (max papers enforced by caller).
+     */
+    @Override
+    public FieldPage page(String topic, Integer yearFrom, String cursor, int perPage) {
+        String filter = "type:article"
+                + (yearFrom == null ? "" : ",from_publication_date:" + yearFrom + "-01-01");
+        try {
+            JsonNode root = http.get()
+                    .uri(builder -> {
+                        builder.path("/works")
+                                .queryParam("search", topic)
+                                .queryParam("filter", filter)
+                                .queryParam("per-page", Math.min(perPage, 200))
+                                .queryParam("cursor",
+                                        cursor == null || cursor.isBlank() ? "*" : cursor);
+                        if (!apiKey.isBlank()) {
+                            builder.queryParam("api_key", apiKey);
+                        }
+                        return builder.build();
+                    })
+                    .retrieve()
+                    .body(JsonNode.class);
+            if (root == null) {
+                return new FieldPage(List.of(), null, 0);
+            }
+            List<FieldPaper> papers = new ArrayList<>();
+            root.path("results").forEach(node -> papers.add(toFieldPaper(node)));
+            JsonNode next = root.path("meta").path("next_cursor");
+            String nextCursor = next.isMissingNode() || next.isNull() ? null : next.asText();
+            int total = root.path("meta").path("count").asInt(papers.size());
+            return new FieldPage(papers, nextCursor, total);
+        } catch (Exception e) {
+            log.warn("openalex field page failed for '{}': {}", topic, e.getMessage());
+            return new FieldPage(List.of(), null, 0);
+        }
+    }
+
+    private FieldPaper toFieldPaper(JsonNode node) {
+        List<String> authors = new ArrayList<>();
+        node.path("authorships").forEach(a ->
+                authors.add(a.path("author").path("display_name").asText("")));
+        List<String> references = new ArrayList<>();
+        node.path("referenced_works").forEach(ref ->
+                references.add(ref.asText("").replace("https://openalex.org/", "")));
+        String doi = node.path("doi").asText("");
+        if (doi.startsWith("https://doi.org/")) {
+            doi = doi.substring("https://doi.org/".length());
+        }
+        return new FieldPaper(
+                node.path("id").asText("").replace("https://openalex.org/", ""),
+                doi,
+                node.path("title").asText(""),
+                node.path("publication_year").isNumber() ? node.path("publication_year").asInt() : null,
+                node.path("cited_by_count").isNumber() ? node.path("cited_by_count").asInt() : null,
+                node.path("primary_location").path("source").path("display_name").asText(""),
+                authors,
+                abstractOf(node.path("abstract_inverted_index")),
+                node.path("open_access").path("oa_url").asText(""),
+                references);
     }
 
     private LiteratureWork toWork(JsonNode node) {

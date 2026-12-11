@@ -3,6 +3,7 @@ package org.example.kg.controller;
 import org.example.kg.config.KgProperties;
 import org.example.kg.discover.DiscoveryService;
 import org.example.kg.eval.KgEvalService;
+import org.example.kg.field.FieldService;
 import org.example.kg.llm.KgAssistant;
 import org.example.kg.pipeline.KgIngestionService;
 import org.example.kg.pipeline.KgJobRegistry;
@@ -44,6 +45,7 @@ public class KgController {
     private final KgAssistant kgAssistant;
     private final DiscoveryService discovery;
     private final SolveService solveService;
+    private final FieldService fieldService;
     private final KgProperties props;
 
     public KgController(KgIngestionService ingestion,
@@ -55,6 +57,7 @@ public class KgController {
                         KgAssistant kgAssistant,
                         DiscoveryService discovery,
                         SolveService solveService,
+                        FieldService fieldService,
                         KgProperties props) {
         this.ingestion = ingestion;
         this.jobs = jobs;
@@ -66,6 +69,7 @@ public class KgController {
         this.kgAssistant = kgAssistant;
         this.discovery = discovery;
         this.solveService = solveService;
+        this.fieldService = fieldService;
         this.props = props;
     }
 
@@ -233,5 +237,17 @@ public class KgController {
     @GetMapping("/solve")
     public Map<String, Object> solve(@RequestParam String question) {
         return solveService.solve(question);
+    }
+    @PostMapping("/field/build")
+    public Map<String, Object> buildField(
+            @RequestParam String topic,
+            @RequestParam(defaultValue = "200") int max,
+            @RequestParam(required = false) Integer yearFrom) {
+        return fieldService.build(topic, Math.min(Math.max(max, 1), 500), yearFrom);
+    }
+
+    @GetMapping("/field/papers")
+    public Map<String, Object> fieldPapers(@RequestParam(defaultValue = "100") int limit) {
+        return fieldService.papers(Math.min(Math.max(limit, 1), 500));
     }
 }

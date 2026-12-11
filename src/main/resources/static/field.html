@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="zh">
+<head>
+  <meta charset="utf-8"/>
+  <title>领域构建器 · Field</title>
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; background: #f7f8fa; color: #222; }
+    header { padding: 16px 24px; background: #fff; border-bottom: 1px solid #e5e7eb;
+             display: flex; align-items: baseline; gap: 16px; }
+    header h1 { font-size: 18px; margin: 0; }
+    header .meta { color: #6b7280; font-size: 12px; }
+    main { max-width: 980px; margin: 0 auto; padding: 20px 24px 60px; }
+    .ask { display: grid; grid-template-columns: 2fr 1fr 1fr auto; gap: 8px; margin-bottom: 8px; }
+    .ask input, .ask select { padding: 9px 12px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px; }
+    .ask button { padding: 9px 16px; border: 0; border-radius: 8px; background: #2563eb; color: #fff;
+                  font-size: 14px; cursor: pointer; }
+    .hint { color: #6b7280; font-size: 12px; margin-bottom: 18px; }
+    .section { margin-top: 22px; }
+    .section h2 { font-size: 15px; margin: 0 0 8px; }
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    .stat { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 10px 12px; }
+    .stat .v { font-size: 20px; font-weight: 700; }
+    .stat .k { font-size: 12px; color: #6b7280; }
+    .bars { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px; }
+    .bar { display: flex; align-items: center; gap: 8px; font-size: 12px; margin: 4px 0; }
+    .bar .label { width: 90px; color: #4b5563; }
+    .bar .track { flex: 1; background: #f3f4f6; height: 10px; border-radius: 5px; overflow: hidden; }
+    .bar .fill { height: 100%; background: #93c5fd; }
+    .paper { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px;
+             padding: 10px 12px; margin-bottom: 8px; }
+    .paper .t { font-size: 13px; font-weight: 600; }
+    .paper .m { font-size: 12px; color: #6b7280; margin-top: 3px; }
+    .tag { font-size: 10px; border-radius: 8px; padding: 1px 6px; color: #fff; margin-left: 6px; }
+    .oa { background: #059669; }
+    .nometa { background: #9ca3af; }
+    .empty { color: #9ca3af; font-size: 13px; }
+    a { color: #2563eb; text-decoration: none; }
+    .nav { margin-left: auto; font-size: 12px; }
+  </style>
+</head>
+<body>
+<header>
+  <h1>领域构建器</h1>
+  <span class="meta">先定义方向，再收全文；元数据全量、化学层按 PDF 增量</span>
+  <span class="nav">
+    <a href="/discover.html">候选清单</a> · <a href="/solve.html">问题方案</a> ·
+    <a href="/biblio.html">文献层</a> · <a href="/chem.html">化学层</a>
+  </span>
+</header>
+<main>
+  <div class="ask">
+    <input id="topic" placeholder="目标领域，例如：Ni-catalyzed Suzuki-Miyaura coupling"/>
+    <select id="yearFrom">
+      <option value="">不限年份</option>
+      <option value="2020">2020 起</option>
+      <option value="2015" selected>2015 起</option>
+      <option value="2010">2010 起</option>
+    </select>
+    <select id="max">
+      <option value="100">最多 100 篇</option>
+      <option value="200" selected>最多 200 篇</option>
+      <option value="500">最多 500 篇</option>
+    </select>
+    <button onclick="build()">构建领域</button>
+  </div>
+  <div class="hint">
+    “所有文献”无法严格定义，这里用可复现的边界：OpenAlex 检索式 + 年份过滤 + 上限。
+    构建后报告总数、OA 比例、摘要覆盖率、引用边数。
+  </div>
+  <div id="result"></div>
+</main>
+<script>
+  async function build() {
+    const topic = document.getElementById("topic").value.trim();
+    if (!topic) return;
+    const yearFrom = document.getElementById("yearFrom").value;
+    const max = document.getElementById("max").value;
+    const result = document.getElementById("result");
+    result.innerHTML = '<p class="empty">检索中，最多可能返回 500 篇…</p>';
+    try {
+      const params = new URLSearchParams({ topic, max });
+      if (yearFrom) params.set("yearFrom", yearFrom);
+      const response = await fetch("/kg/field/build?" + params.toString(), { method: "POST" });
+      const data = await response.json();
+      render(data);
+    } catch (error) {
+      result.innerHTML = '<p class="empty">构建失败：' + escapeHtml(String(error)) + "</p>";
+    }
+  }
+
+  function render(data) {
+    const years = Object.entries(data.byYear || {});
+    const maxYear = Math.max(1, ...years.map(([, n]) => n));
+    const yearBars = years.map(([year, n]) => `
+      <div class="bar"><span class="label">${year}</span>
+        <span class="track"><span class="fill" style="width:${(n / maxYear) * 100}%;display:block"></span></span>
+        <span>${n}</span></div>`).join("");
+
+    const venues = (data.topVenues || []).map(v => `
+      <div class="bar"><span class="label">${escapeHtml(v.venue).slice(0, 28)}</span>
+        <span class="track"><span class="fill" style="width:${(v.papers / Math.max(1, data.papers)) * 100}%;display:block"></span></span>
+        <span>${v.papers}</span></div>`).join("");
+
+    const html = `
+      <section class="section">
+        <h2>覆盖率</h2>
+        <div class="stats">
+          <div class="stat"><div class="v">${data.papers}</div><div class="k">收集论文</div></div>
+          <div class="stat"><div class="v">${data.totalMatching ?? "?"}</div><div class="k">检索命中总数</div></div>
+          <div class="stat"><div class="v">${data.openAccess}</div><div class="k">可获取 OA 全文</div></div>
+          <div class="stat"><div class="v">${data.citationEdges}</div><div class="k">集合内引用边</div></div>
+        </div>
+      </section>
+      <section class="section">
+        <h2>年份分布</h2>
+        <div class="bars">${yearBars || '<span class="empty">无</span>'}</div>
+      </section>
+      <section class="section">
+        <h2>主要期刊</h2>
+        <div class="bars">${venues || '<span class="empty">无</span>'}</div>
+      </section>
+      <section class="section">
+        <h2>清单</h2>
+        <div id="papers"><p class="empty">加载论文列表…</p></div>
+      </section>`;
+    document.getElementById("result").innerHTML = html;
+    loadPapers();
+  }
+
+  async function loadPapers() {
+    const response = await fetch("/kg/field/papers?limit=100");
+    const data = await response.json();
+    document.getElementById("papers").innerHTML = (data.papers || []).map(p => `
+      <article class="paper">
+        <div class="t">${escapeHtml(p.title || "(no title)")}
+          ${p.openAccess ? '<span class="tag oa">OA</span>' : '<span class="tag nometa">无全文</span>'}
+          ${p.hasAbstract ? "" : '<span class="tag nometa">无摘要</span>'}
+        </div>
+        <div class="m">${p.year ?? "?"} · ${escapeHtml(p.venue || "?")} · 被引 ${p.citedBy ?? "?"} · ${escapeHtml(p.doi || p.paperId)}</div>
+      </article>`).join("") || '<p class="empty">无</p>';
+  }
+
+  function escapeHtml(text) {
+    return String(text ?? "").replace(/[&<>"]/g, c =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  }
+</script>
+</body>
+</html>
