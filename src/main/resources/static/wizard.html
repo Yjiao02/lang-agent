@@ -214,5 +214,40 @@
       ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   }
 </script>
+
+<div id="wtModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.35);align-items:center;justify-content:center;z-index:50;">
+  <div style="background:#fff;border-radius:12px;padding:20px;max-width:460px;width:90%;box-shadow:0 10px 30px rgba(0,0,0,.2);">
+    <h3 style="margin:0 0 8px;font-size:16px;">网页全文存储</h3>
+    <p style="font-size:13px;color:#4b5563;margin:0 0 8px;">
+      是否保存浏览器读取到的 HTML 全文？保存后可用于重建、审计与重新抽取。
+    </p>
+    <label style="font-size:13px;display:block;margin:10px 0;">
+      <input type="checkbox" id="wtEnabled" checked> 保存全文
+    </label>
+    <label style="font-size:12px;color:#6b7280;">存储位置</label>
+    <input id="wtPath" style="width:100%;padding:8px;margin:4px 0 12px;box-sizing:border-box;border:1px solid #d1d5db;border-radius:8px;"/>
+    <button onclick="saveWebText()">保存并继续</button>
+    <span id="wtMsg" style="font-size:12px;color:#059669;margin-left:8px;"></span>
+  </div>
+</div>
+<script>
+  (async () => {
+    try {
+      const settings = await fetch("/kg/settings/webtext").then(r => r.json());
+      if (settings.configured) return;
+      document.getElementById("wtPath").value = settings.defaultPath || "data/kg/webtext";
+      document.getElementById("wtModal").style.display = "flex";
+    } catch (e) { /* ignore */ }
+  })();
+  async function saveWebText() {
+    const enabled = document.getElementById("wtEnabled").checked;
+    const path = document.getElementById("wtPath").value.trim();
+    const params = new URLSearchParams({ enabled: String(enabled), path });
+    const response = await fetch("/kg/settings/webtext?" + params.toString(), { method: "POST" });
+    const settings = await response.json();
+    document.getElementById("wtMsg").textContent = "已保存：" + settings.path;
+    setTimeout(() => { document.getElementById("wtModal").style.display = "none"; }, 700);
+  }
+</script>
 </body>
 </html>

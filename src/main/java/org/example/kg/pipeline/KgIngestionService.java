@@ -139,7 +139,7 @@ public class KgIngestionService {
         return outcome;
     }
 
-    private static String insightContext(PaperMeta meta,
+    public static String insightContext(PaperMeta meta,
                                          List<ExtractedExperiment> experiments,
                                          List<ExtractedContribution> contributions) {
         StringBuilder sb = new StringBuilder();

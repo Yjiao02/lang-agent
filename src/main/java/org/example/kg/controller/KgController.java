@@ -15,8 +15,11 @@ import org.example.kg.query.GraphViewService;
 import org.example.kg.query.KgQueryService;
 import org.example.kg.solve.SolveService;
 import org.example.kg.store.KgStores;
+import org.example.kg.web.WebIngestionService;
+import org.example.kg.web.WebTextStore;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -53,6 +56,8 @@ public class KgController {
     private final FieldSessionService fieldSessions;
     private final OaDownloadService oaDownload;
     private final AuthRegistry authRegistry;
+    private final WebIngestionService webIngestion;
+    private final WebTextStore webTextStore;
     private final KgProperties props;
 
     public KgController(KgIngestionService ingestion,
@@ -68,6 +73,8 @@ public class KgController {
                         FieldSessionService fieldSessions,
                         OaDownloadService oaDownload,
                         AuthRegistry authRegistry,
+                        WebIngestionService webIngestion,
+                        WebTextStore webTextStore,
                         KgProperties props) {
         this.ingestion = ingestion;
         this.jobs = jobs;
@@ -83,6 +90,8 @@ public class KgController {
         this.fieldSessions = fieldSessions;
         this.oaDownload = oaDownload;
         this.authRegistry = authRegistry;
+        this.webIngestion = webIngestion;
+        this.webTextStore = webTextStore;
         this.props = props;
     }
 
@@ -318,6 +327,37 @@ public class KgController {
     @GetMapping("/auth/sources")
     public java.util.List<AuthRegistry.Status> authSources() {
         return authRegistry.statuses();
+    }
+    /**
+     * Accepts article text extracted by the user's browser. text/plain avoids a
+     * CORS preflight, so a page can post with mode:'no-cors'.
+     */
+    @GetMapping("/settings/webtext")
+    public Map<String, Object> webTextSettings() {
+        return webTextStore.settings();
+    }
+
+    @PostMapping("/settings/webtext")
+    public Map<String, Object> updateWebTextSettings(
+            @RequestParam(defaultValue = "true") boolean enabled,
+            @RequestParam(required = false) String path) {
+        return webTextStore.update(enabled, path);
+    }
+
+    @GetMapping("/web/texts")
+    public Map<String, Object> webTexts() {
+        return webTextStore.list();
+    }
+
+    @PostMapping(value = "/web/ingest", consumes = "text/plain")
+    public Map<String, Object> webIngest(@RequestBody String body) throws IOException {
+        com.fasterxml.jackson.databind.JsonNode node =
+                new com.fasterxml.jackson.databind.ObjectMapper().readTree(body);
+        return webIngestion.ingest(
+                node.path("doi").asText(null),
+                node.path("title").asText(""),
+                node.path("url").asText(""),
+                node.path("text").asText(""));
     }
 
     @PostMapping("/session/{id}/ingest")

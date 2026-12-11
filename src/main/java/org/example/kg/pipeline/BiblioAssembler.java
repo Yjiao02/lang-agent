@@ -26,7 +26,8 @@ public class BiblioAssembler {
                 "title", meta.title(),
                 "year", meta.year(),
                 "venue", meta.venue(),
-                "doi", meta.doi())));
+                "doi", meta.doi(),
+                "inCorpus", true)));
 
         if (notBlank(meta.venue())) {
             String venueKey = NameNormalizer.key("venue", meta.venue());
