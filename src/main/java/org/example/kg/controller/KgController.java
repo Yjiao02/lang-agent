@@ -4,6 +4,7 @@ import org.example.kg.config.KgProperties;
 import org.example.kg.discover.DiscoveryService;
 import org.example.kg.eval.KgEvalService;
 import org.example.kg.field.FieldService;
+import org.example.kg.field.FieldSessionService;
 import org.example.kg.llm.KgAssistant;
 import org.example.kg.pipeline.KgIngestionService;
 import org.example.kg.pipeline.KgJobRegistry;
@@ -15,6 +16,7 @@ import org.example.kg.store.KgStores;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -46,6 +48,7 @@ public class KgController {
     private final DiscoveryService discovery;
     private final SolveService solveService;
     private final FieldService fieldService;
+    private final FieldSessionService fieldSessions;
     private final KgProperties props;
 
     public KgController(KgIngestionService ingestion,
@@ -58,6 +61,7 @@ public class KgController {
                         DiscoveryService discovery,
                         SolveService solveService,
                         FieldService fieldService,
+                        FieldSessionService fieldSessions,
                         KgProperties props) {
         this.ingestion = ingestion;
         this.jobs = jobs;
@@ -70,6 +74,7 @@ public class KgController {
         this.discovery = discovery;
         this.solveService = solveService;
         this.fieldService = fieldService;
+        this.fieldSessions = fieldSessions;
         this.props = props;
     }
 
@@ -249,5 +254,43 @@ public class KgController {
     @GetMapping("/field/papers")
     public Map<String, Object> fieldPapers(@RequestParam(defaultValue = "100") int limit) {
         return fieldService.papers(Math.min(Math.max(limit, 1), 500));
+    }
+    // ---------- interactive field sessions ----------
+
+    @PostMapping("/session/topic")
+    public Map<String, Object> sessionFromTopic(
+            @RequestParam String topic,
+            @RequestParam(defaultValue = "100") int max,
+            @RequestParam(required = false) Integer yearFrom) {
+        return fieldSessions.fromTopic(topic, Math.min(Math.max(max, 1), 500), yearFrom).view();
+    }
+
+    @PostMapping("/session/paper")
+    public Map<String, Object> sessionFromPaper(
+            @RequestParam(required = false) String doi,
+            @RequestParam(required = false, name = "path") String fileName,
+            @RequestParam(defaultValue = "100") int max,
+            @RequestParam(required = false) Integer yearFrom) {
+        return fieldSessions.fromPaper(doi, fileName,
+                Math.min(Math.max(max, 1), 500), yearFrom).view();
+    }
+
+    @GetMapping("/session/{id}")
+    public Map<String, Object> session(@PathVariable String id) {
+        return fieldSessions.find(id)
+                .map(session -> session.view())
+                .orElse(Map.of("error", "unknown session " + id));
+    }
+
+    @PostMapping("/session/{id}/confirm")
+    public Map<String, Object> confirmSession(@PathVariable String id,
+                                              @RequestParam String query) {
+        return fieldSessions.confirm(id, query).view();
+    }
+
+    @PostMapping("/session/{id}/ask")
+    public Map<String, String> askSession(@PathVariable String id,
+                                          @RequestParam String question) {
+        return Map.of("answer", fieldSessions.ask(id, question));
     }
 }

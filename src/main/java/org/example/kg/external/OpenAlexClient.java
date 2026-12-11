@@ -16,6 +16,7 @@ import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Minimal OpenAlex client: works search + abstract reconstruction, cached on
@@ -143,6 +144,40 @@ public class OpenAlexClient implements LiteratureSearch, FieldSearch {
                 abstractOf(node.path("abstract_inverted_index")),
                 node.path("open_access").path("oa_url").asText(""),
                 references);
+    }
+
+    /** Fetch one work by DOI, used to turn a seed paper into field candidates. */
+    public Optional<FieldPaper> workByDoi(String doi) {
+        String normalized = doi == null ? ""
+                : doi.replace("https://doi.org/", "").trim();
+        if (normalized.isBlank()) {
+            return Optional.empty();
+        }
+        try {
+            JsonNode root = http.get()
+                    .uri(builder -> {
+                        builder.path("/works")
+                                .queryParam("filter", "doi:" + normalized)
+                                .queryParam("per-page", 1);
+                        if (!apiKey.isBlank()) {
+                            builder.queryParam("api_key", apiKey);
+                        }
+                        return builder.build();
+                    })
+                    .retrieve()
+                    .body(JsonNode.class);
+            if (root == null) {
+                return Optional.empty();
+            }
+            JsonNode results = root.path("results");
+            if (!results.isArray() || results.isEmpty()) {
+                return Optional.empty();
+            }
+            return Optional.of(toFieldPaper(results.get(0)));
+        } catch (Exception e) {
+            log.warn("openalex doi lookup failed for '{}': {}", normalized, e.getMessage());
+            return Optional.empty();
+        }
     }
 
     private LiteratureWork toWork(JsonNode node) {

@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="zh">
+<head>
+  <meta charset="utf-8"/>
+  <title>领域探索 · 从一篇论文或一个方向开始</title>
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; background: #f7f8fa; color: #222; }
+    header { padding: 16px 24px; background: #fff; border-bottom: 1px solid #e5e7eb;
+             display: flex; align-items: baseline; gap: 16px; }
+    header h1 { font-size: 18px; margin: 0; }
+    header .meta { color: #6b7280; font-size: 12px; }
+    main { max-width: 860px; margin: 0 auto; padding: 20px 24px 80px; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+    .tab { padding: 7px 14px; border-radius: 8px; background: #eef2ff; color: #3730a3;
+           cursor: pointer; font-size: 13px; }
+    .tab.active { background: #2563eb; color: #fff; }
+    .row { display: flex; gap: 8px; margin-bottom: 8px; }
+    input, select { flex: 1; padding: 9px 12px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px; }
+    button { padding: 9px 16px; border: 0; border-radius: 8px; background: #2563eb; color: #fff;
+             font-size: 14px; cursor: pointer; }
+    button.ghost { background: #fff; color: #2563eb; border: 1px solid #bfdbfe; }
+    .hint { color: #6b7280; font-size: 12px; margin-bottom: 16px; }
+    .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px 14px; margin-bottom: 10px; }
+    .cand { cursor: pointer; }
+    .cand.sel { border-color: #2563eb; box-shadow: 0 0 0 1px #2563eb inset; }
+    .cand .lab { font-size: 14px; font-weight: 600; }
+    .cand .q { font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: #1d4ed8;
+               background: #f8fafc; padding: 6px 8px; border-radius: 6px; margin-top: 6px; }
+    .cand .why { font-size: 12px; color: #6b7280; margin-top: 4px; }
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px; }
+    .stat { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 10px; }
+    .stat .v { font-size: 20px; font-weight: 700; }
+    .stat .k { font-size: 12px; color: #6b7280; }
+    .chat { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px; }
+    .msg { font-size: 13px; margin: 8px 0; white-space: pre-wrap; }
+    .msg.q { color: #1d4ed8; }
+    .msg.a { color: #111827; border-left: 3px solid #93c5fd; padding-left: 10px; }
+    .empty { color: #9ca3af; font-size: 13px; }
+    a { color: #2563eb; text-decoration: none; }
+    .nav { margin-left: auto; font-size: 12px; }
+  </style>
+</head>
+<body>
+<header>
+  <h1>领域探索</h1>
+  <span class="meta">种子 → 领域候选 → 确认检索式 → 建图 → 解读</span>
+  <span class="nav"><a href="/field.html">领域构建器</a> · <a href="/biblio.html">文献层</a></span>
+</header>
+<main>
+  <div class="tabs">
+    <div class="tab active" data-mode="topic" onclick="switchMode('topic')">从领域主题开始</div>
+    <div class="tab" data-mode="paper" onclick="switchMode('paper')">从一篇论文开始</div>
+  </div>
+
+  <div id="topicPane">
+    <div class="row">
+      <input id="topic" placeholder="例如：Ni-catalyzed Suzuki-Miyaura coupling"/>
+      <select id="topicMax"><option>100</option><option selected>200</option><option>500</option></select>
+      <select id="topicYear"><option value="">不限</option><option value="2020">2020起</option><option value="2015" selected>2015起</option></select>
+      <button onclick="startTopic()">识别领域</button>
+    </div>
+  </div>
+
+  <div id="paperPane" style="display:none">
+    <div class="row">
+      <input id="doi" placeholder="DOI，例如 10.1021/acscatal.6c05422"/>
+      <button onclick="startPaper('doi')">用 DOI 开始</button>
+    </div>
+    <div class="row">
+      <input id="file" placeholder="或 literature/ 下的文件名，例如 113.pdf"/>
+      <button onclick="startPaper('file')">用本地 PDF 开始</button>
+    </div>
+    <div class="hint">两种都行：DOI 走 OpenAlex 取标题摘要；本地 PDF 取前三页文本。</div>
+  </div>
+
+  <div id="result"></div>
+</main>
+<script>
+  let mode = "topic";
+  let session = null;
+  let selectedQuery = null;
+
+  function switchMode(next) {
+    mode = next;
+    document.querySelectorAll(".tab").forEach(t =>
+      t.classList.toggle("active", t.dataset.mode === next));
+    document.getElementById("topicPane").style.display = next === "topic" ? "" : "none";
+    document.getElementById("paperPane").style.display = next === "paper" ? "" : "none";
+  }
+
+  async function startTopic() {
+    const topic = document.getElementById("topic").value.trim();
+    if (!topic) return;
+    const params = new URLSearchParams({
+      topic,
+      max: document.getElementById("topicMax").value
+    });
+    const year = document.getElementById("topicYear").value;
+    if (year) params.set("yearFrom", year);
+    await create("/kg/session/topic?" + params.toString());
+  }
+
+  async function startPaper(kind) {
+    const params = new URLSearchParams({ max: "200" });
+    if (kind === "doi") {
+      const doi = document.getElementById("doi").value.trim();
+      if (!doi) return;
+      params.set("doi", doi);
+    } else {
+      const file = document.getElementById("file").value.trim();
+      if (!file) return;
+      params.set("path", file);
+    }
+    await create("/kg/session/paper?" + params.toString());
+  }
+
+  async function create(url) {
+    document.getElementById("result").innerHTML = '<p class="empty">识别中…</p>';
+    const response = await fetch(url, { method: "POST" });
+    session = await response.json();
+    selectedQuery = null;
+    renderCandidates();
+  }
+
+  function renderCandidates() {
+    const result = document.getElementById("result");
+    if (session.status === "FAILED") {
+      result.innerHTML = '<p class="empty">失败：' + escapeHtml(session.error || "") + "</p>";
+      return;
+    }
+    const cards = (session.candidates || []).map((c, i) => `
+      <div class="card cand" data-index="${i}" onclick="selectCand(${i})">
+        <div class="lab">${escapeHtml(c.label)} <span class="hint">置信 ${(c.confidence * 100).toFixed(0)}%</span></div>
+        <div class="q">${escapeHtml(c.query)}</div>
+        <div class="why">${escapeHtml(c.rationale)}</div>
+      </div>`).join("");
+    result.innerHTML = `
+      <h3 style="font-size:14px;margin:16px 0 8px;">候选领域（确认一个检索式）</h3>
+      ${cards}
+      <div class="row" style="margin-top:10px;">
+        <button id="confirmBtn" onclick="confirmField()" disabled>构建该领域</button>
+        <span class="hint" id="selHint">先选择一个候选</span>
+      </div>`;
+  }
+
+  function selectCand(index) {
+    selectedQuery = session.candidates[index].query;
+    document.querySelectorAll(".cand").forEach(c =>
+      c.classList.toggle("sel", Number(c.dataset.index) === index));
+    document.getElementById("confirmBtn").disabled = false;
+    document.getElementById("selHint").textContent = "将检索：" + selectedQuery;
+  }
+
+  async function confirmField() {
+    if (!session || !selectedQuery) return;
+    document.getElementById("result").innerHTML = '<p class="empty">正在检索并建图，最多 500 篇…</p>';
+    const params = new URLSearchParams({ query: selectedQuery });
+    const response = await fetch(`/kg/session/${session.id}/confirm?` + params.toString(), { method: "POST" });
+    session = await response.json();
+    renderReady();
+  }
+
+  function renderReady() {
+    const s = session.summary || {};
+    const result = document.getElementById("result");
+    if (session.status === "FAILED") {
+      result.innerHTML = '<p class="empty">构建失败：' + escapeHtml(session.error || "") + "</p>";
+      return;
+    }
+    const venues = (s.topVenues || []).map(v =>
+      `<div class="hint">${escapeHtml(v.venue)} · ${v.papers}</div>`).join("");
+    result.innerHTML = `
+      <h3 style="font-size:14px;margin:16px 0 8px;">领域已构建</h3>
+      <div class="stats">
+        <div class="stat"><div class="v">${s.papers ?? 0}</div><div class="k">收集论文</div></div>
+        <div class="stat"><div class="v">${s.totalMatching ?? "?"}</div><div class="k">检索命中</div></div>
+        <div class="stat"><div class="v">${s.openAccess ?? 0}</div><div class="k">OA 全文</div></div>
+        <div class="stat"><div class="v">${s.citationEdges ?? 0}</div><div class="k">引用边</div></div>
+      </div>
+      <div class="card"><b>主要期刊</b>${venues || '<p class="empty">无</p>'}</div>
+      <div class="card">
+        <b>代表论文</b>
+        ${(session.papers || []).slice(0, 10).map(p => `
+          <div class="msg">· ${escapeHtml(p.title || "")} <span class="hint">${p.year ?? "?"} · ${escapeHtml(p.venue || "?")}</span></div>`).join("") || '<p class="empty">无</p>'}
+      </div>
+      <div class="chat">
+        <b>领域解读</b>
+        <div id="chatLog"></div>
+        <div class="row" style="margin-top:8px;">
+          <input id="question" placeholder="问：这个领域的主要方法有哪些？哪些方向已经拥挤？"/>
+          <button onclick="ask()">提问</button>
+        </div>
+      </div>`;
+  }
+
+  async function ask() {
+    const input = document.getElementById("question");
+    const question = input.value.trim();
+    if (!question) return;
+    input.value = "";
+    const log = document.getElementById("chatLog");
+    log.insertAdjacentHTML("beforeend", `<div class="msg q">问：${escapeHtml(question)}</div>`);
+    const params = new URLSearchParams({ question });
+    const response = await fetch(`/kg/session/${session.id}/ask?` + params.toString(), { method: "POST" });
+    const data = await response.json();
+    log.insertAdjacentHTML("beforeend", `<div class="msg a">${escapeHtml(data.answer || "")}</div>`);
+  }
+
+  function escapeHtml(text) {
+    return String(text ?? "").replace(/[&<>"]/g, c =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  }
+</script>
+</body>
+</html>

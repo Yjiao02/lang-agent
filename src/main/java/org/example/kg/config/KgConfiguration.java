@@ -5,6 +5,8 @@ import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.service.AiServices;
 import org.example.kg.llm.ContributionAgent;
 import org.example.kg.llm.ExperimentAgent;
+import org.example.kg.llm.FieldAssistant;
+import org.example.kg.llm.FieldInferenceAgent;
 import org.example.kg.llm.InsightAgent;
 import org.example.kg.llm.JsonExtractor;
 import org.example.kg.llm.KgAssistant;
@@ -100,6 +102,16 @@ public class KgConfiguration {
                                             KgProperties props) {
         return new LlmExtractionClient(metadataAgent, purposeAgent, experimentAgent,
                 contributionAgent, insightAgent, jsonExtractor, props, props.maxPages());
+    }
+
+    @Bean
+    FieldInferenceAgent fieldInferenceAgent(ChatModel chatModel) {
+        return AiServices.builder(FieldInferenceAgent.class).chatModel(chatModel).build();
+    }
+
+    @Bean
+    FieldAssistant fieldAssistant(ChatModel chatModel) {
+        return AiServices.builder(FieldAssistant.class).chatModel(chatModel).build();
     }
 
     @Bean
