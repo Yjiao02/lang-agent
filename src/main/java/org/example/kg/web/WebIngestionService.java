@@ -42,17 +42,20 @@ public class WebIngestionService {
     private final BiblioAssembler biblioAssembler;
     private final ChemAssembler chemAssembler;
     private final WebTextStore webTextStore;
+    private final WebFetchLog fetchLog;
 
     public WebIngestionService(KgStores stores,
                                LlmExtractionClient llm,
                                BiblioAssembler biblioAssembler,
                                ChemAssembler chemAssembler,
-                               WebTextStore webTextStore) {
+                               WebTextStore webTextStore,
+                               WebFetchLog fetchLog) {
         this.stores = stores;
         this.llm = llm;
         this.biblioAssembler = biblioAssembler;
         this.chemAssembler = chemAssembler;
         this.webTextStore = webTextStore;
+        this.fetchLog = fetchLog;
     }
 
     public Map<String, Object> ingest(String doi, String title, String url, String text) {
@@ -83,6 +86,8 @@ public class WebIngestionService {
                 List.of(KgNode.of("Paper", paperId, extra)), List.of()));
 
         String storedPath = webTextStore.save(paperId, meta.title(), url, text);
+        fetchLog.record(paperId, meta.title(), url, "FETCHED",
+                storedPath == null ? "storage disabled" : "stored: " + storedPath);
 
         PaperProfile profile = llm.analyzePurpose(docId, pages);
         List<ExtractedExperiment> experiments = llm.extractExperiments(docId, pages);

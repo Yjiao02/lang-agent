@@ -37,6 +37,7 @@
   </div>
   <p><a id="back" href="/wizard.html">← 返回向导</a> · <a href="/biblio.html">文献层全图</a></p>
   <div class="warn" id="warn"></div>
+  <div class="warn" id="failures"></div>
   <div style="margin:8px 0;">
     <button onclick="downloadOA()">获取全文（OA + TDM，≤10）</button>
     <button class="ghost" onclick="showList()">待下载清单</button>
@@ -144,6 +145,18 @@
     return p.name || n.key;
   }
 
+  async function loadFailures() {
+    try {
+      const data = await fetch("/kg/web/failures").then(r => r.json());
+      const el = document.getElementById("failures");
+      if (!data.failed) { el.textContent = ""; return; }
+      const items = (data.items || []).slice(0, 6).map(i =>
+        `· ${escapeHtml(i.title || i.paperId)}（${escapeHtml(i.status)}）`).join("<br>");
+      el.innerHTML = `未获取全文 ${data.failed} 篇，已跳过：<br>${items}` +
+        `<br><span style="color:#6b7280">可把 PDF 放进 literature/ 后重新入库，或稍后重读；图谱会按 paperId 合并。</span>`;
+    } catch (e) { /* ignore */ }
+  }
+
   async function loadAuth() {
     const response = await fetch("/kg/auth/sources");
     const list = await response.json();
@@ -194,6 +207,7 @@
   }
 
   loadAuth();
+  loadFailures();
   load();
 </script>
 </body>

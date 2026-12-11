@@ -15,6 +15,7 @@ import org.example.kg.query.GraphViewService;
 import org.example.kg.query.KgQueryService;
 import org.example.kg.solve.SolveService;
 import org.example.kg.store.KgStores;
+import org.example.kg.web.WebFetchLog;
 import org.example.kg.web.WebIngestionService;
 import org.example.kg.web.WebTextStore;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -58,6 +59,7 @@ public class KgController {
     private final AuthRegistry authRegistry;
     private final WebIngestionService webIngestion;
     private final WebTextStore webTextStore;
+    private final WebFetchLog webFetchLog;
     private final KgProperties props;
 
     public KgController(KgIngestionService ingestion,
@@ -75,6 +77,7 @@ public class KgController {
                         AuthRegistry authRegistry,
                         WebIngestionService webIngestion,
                         WebTextStore webTextStore,
+                        WebFetchLog webFetchLog,
                         KgProperties props) {
         this.ingestion = ingestion;
         this.jobs = jobs;
@@ -92,6 +95,7 @@ public class KgController {
         this.authRegistry = authRegistry;
         this.webIngestion = webIngestion;
         this.webTextStore = webTextStore;
+        this.webFetchLog = webFetchLog;
         this.props = props;
     }
 
@@ -347,6 +351,23 @@ public class KgController {
     @GetMapping("/web/texts")
     public Map<String, Object> webTexts() {
         return webTextStore.list();
+    }
+    @PostMapping(value = "/web/report", consumes = "text/plain")
+    public Map<String, Object> webReport(@RequestBody String body) throws IOException {
+        com.fasterxml.jackson.databind.JsonNode node =
+                new com.fasterxml.jackson.databind.ObjectMapper().readTree(body);
+        webFetchLog.record(
+                node.path("paperId").asText(""),
+                node.path("title").asText(""),
+                node.path("url").asText(""),
+                node.path("status").asText("ERROR"),
+                node.path("reason").asText(""));
+        return Map.of("recorded", true);
+    }
+
+    @GetMapping("/web/failures")
+    public Map<String, Object> webFailures() {
+        return webFetchLog.report();
     }
 
     @PostMapping(value = "/web/ingest", consumes = "text/plain")
