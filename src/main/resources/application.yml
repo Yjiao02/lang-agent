@@ -56,3 +56,11 @@ kg:
   scholar-url: http://127.0.0.1:8099
   # OpenAlex is free but shared per-IP without a key; a key lifts the daily budget.
   openalex-key: ${OPENALEX_KEY:}
+  # Optional metadata credentials.
+  semantic-scholar-key: ${S2_API_KEY:}
+  crossref-mailto: ${CROSSREF_MAILTO:}
+  # Official full-text TDM endpoints. Require institutional entitlement; never
+  # used for cookie-based scraping of paywalled pages.
+  elsevier-api-key: ${ELSEVIER_API_KEY:}
+  elsevier-inst-token: ${ELSEVIER_INST_TOKEN:}
+  wiley-tdm-token: ${WILEY_TDM_TOKEN:}

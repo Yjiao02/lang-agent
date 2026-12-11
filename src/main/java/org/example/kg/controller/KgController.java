@@ -1,10 +1,12 @@
 package org.example.kg.controller;
 
+import org.example.kg.auth.AuthRegistry;
 import org.example.kg.config.KgProperties;
 import org.example.kg.discover.DiscoveryService;
 import org.example.kg.eval.KgEvalService;
 import org.example.kg.field.FieldService;
 import org.example.kg.field.FieldSessionService;
+import org.example.kg.field.OaDownloadService;
 import org.example.kg.llm.KgAssistant;
 import org.example.kg.pipeline.KgIngestionService;
 import org.example.kg.pipeline.KgJobRegistry;
@@ -49,6 +51,8 @@ public class KgController {
     private final SolveService solveService;
     private final FieldService fieldService;
     private final FieldSessionService fieldSessions;
+    private final OaDownloadService oaDownload;
+    private final AuthRegistry authRegistry;
     private final KgProperties props;
 
     public KgController(KgIngestionService ingestion,
@@ -62,6 +66,8 @@ public class KgController {
                         SolveService solveService,
                         FieldService fieldService,
                         FieldSessionService fieldSessions,
+                        OaDownloadService oaDownload,
+                        AuthRegistry authRegistry,
                         KgProperties props) {
         this.ingestion = ingestion;
         this.jobs = jobs;
@@ -75,6 +81,8 @@ public class KgController {
         this.solveService = solveService;
         this.fieldService = fieldService;
         this.fieldSessions = fieldSessions;
+        this.oaDownload = oaDownload;
+        this.authRegistry = authRegistry;
         this.props = props;
     }
 
@@ -296,5 +304,25 @@ public class KgController {
     @GetMapping("/session/{id}/graph")
     public Map<String, Object> sessionGraph(@PathVariable String id) {
         return fieldSessions.graph(id);
+    }
+    @PostMapping("/session/{id}/download")
+    public Map<String, Object> downloadSession(@PathVariable String id,
+                                               @RequestParam(defaultValue = "10") int limit) {
+        return oaDownload.download(id, Math.min(Math.max(limit, 1), 30));
+    }
+
+    @GetMapping("/session/{id}/download-list")
+    public Map<String, Object> downloadList(@PathVariable String id) {
+        return oaDownload.list(id);
+    }
+    @GetMapping("/auth/sources")
+    public java.util.List<AuthRegistry.Status> authSources() {
+        return authRegistry.statuses();
+    }
+
+    @PostMapping("/session/{id}/ingest")
+    public Map<String, String> ingestSession(@PathVariable String id) {
+        String jobId = ingestion.ingestDirectory("literature/field-" + id, null);
+        return Map.of("jobId", jobId, "dir", "literature/field-" + id);
     }
 }

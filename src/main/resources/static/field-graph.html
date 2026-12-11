@@ -17,6 +17,11 @@
               border-radius: 6px; border: 1px solid #eee; min-height: 100px; }
     a { color: #2f6fed; font-size: 12px; }
     .warn { color: #b45309; font-size: 12px; }
+    button { padding: 6px 10px; border: 0; border-radius: 6px; background: #2563eb;
+             color: #fff; font-size: 12px; cursor: pointer; margin: 2px 0; }
+    button.ghost { background: #fff; color: #2563eb; border: 1px solid #bfdbfe; }
+    #dl { font-size: 11px; white-space: pre-wrap; background: #f9fafb; border-radius: 6px;
+          padding: 6px; max-height: 220px; overflow: auto; }
   </style>
 </head>
 <body>
@@ -32,6 +37,14 @@
   </div>
   <p><a id="back" href="/wizard.html">← 返回向导</a> · <a href="/biblio.html">文献层全图</a></p>
   <div class="warn" id="warn"></div>
+  <div style="margin:8px 0;">
+    <button onclick="downloadOA()">获取全文（OA + TDM，≤10）</button>
+    <button class="ghost" onclick="showList()">待下载清单</button>
+    <button class="ghost" onclick="ingest()">用已下载 PDF 建化学层</button>
+  </div>
+  <div id="auth" style="margin:4px 0 6px;"></div>
+  <div id="ingestMsg" style="font-size:11px;color:#374151;"></div>
+  <pre id="dl"></pre>
   <div id="detail">点击节点查看属性</div>
 </div>
 <div id="net"></div>
@@ -131,6 +144,56 @@
     return p.name || n.key;
   }
 
+  async function loadAuth() {
+    const response = await fetch("/kg/auth/sources");
+    const list = await response.json();
+    document.getElementById("auth").innerHTML = list.map(s =>
+      `<span title="${escapeHtml(s.note)}" style="display:inline-block;margin:1px 6px 1px 0;` +
+      `padding:1px 6px;border-radius:8px;background:${s.configured ? "#dcfce7" : "#f3f4f6"};` +
+      `color:${s.configured ? "#166534" : "#6b7280"}">${escapeHtml(s.name)}</span>`).join("");
+  }
+
+  async function ingest() {
+    const msg = document.getElementById("ingestMsg");
+    msg.textContent = "启动入库…";
+    const response = await fetch(`/kg/session/${sessionId}/ingest`, { method: "POST" });
+    const data = await response.json();
+    msg.textContent = data.jobId
+      ? `入库任务 ${data.jobId}，目录 ${data.dir}（完成后刷新图谱）`
+      : JSON.stringify(data);
+  }
+
+  async function downloadOA() {
+    const box = document.getElementById("dl");
+    box.textContent = "下载中（最多 10 篇，网络受限时多数会失败）…";
+    const response = await fetch(`/kg/session/${sessionId}/download?limit=10`, { method: "POST" });
+    const data = await response.json();
+    if (data.error) { box.textContent = data.error; return; }
+    const lines = (data.results || []).map(r => `${r.status.padEnd(12)} ${r.paperId}`);
+    box.textContent = `目录：${data.dir}
+尝试 ${data.attempted}，成功 ${data.downloaded}
+
+` + lines.join("
+");
+  }
+
+  async function showList() {
+    const response = await fetch(`/kg/session/${sessionId}/download-list`);
+    const data = await response.json();
+    const box = document.getElementById("dl");
+    box.textContent = (data.items || []).map(i =>
+      `${i.paperId}
+  ${i.pdfUrl || i.oaUrl || "(no link)"}`).join("
+
+") || "没有带 OA 链接的论文";
+  }
+
+  function escapeHtml(text) {
+    return String(text ?? "").replace(/[&<>"]/g, c =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  }
+
+  loadAuth();
   load();
 </script>
 </body>
