@@ -143,6 +143,7 @@ public class OpenAlexClient implements LiteratureSearch, FieldSearch {
                 authors,
                 abstractOf(node.path("abstract_inverted_index")),
                 node.path("open_access").path("oa_url").asText(""),
+                node.path("best_oa_location").path("pdf_url").asText(""),
                 references);
     }
 

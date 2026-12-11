@@ -224,7 +224,9 @@ public class FieldService {
         row.put("doi", paper.doi());
         row.put("citedBy", paper.citedBy());
         row.put("authors", paper.authors().stream().limit(5).toList());
-        row.put("openAccess", !paper.oaUrl().isBlank());
+        row.put("openAccess", !paper.oaUrl().isBlank() || !paper.pdfUrl().isBlank());
+        row.put("oaUrl", paper.oaUrl());
+        row.put("pdfUrl", paper.pdfUrl());
         row.put("hasAbstract", !paper.abstractText().isBlank());
         return row;
     }

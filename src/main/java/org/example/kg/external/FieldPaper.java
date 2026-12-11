@@ -16,6 +16,7 @@ public record FieldPaper(
         List<String> authors,
         String abstractText,
         String oaUrl,
+        String pdfUrl,
         List<String> referencedWorks
 ) {
 

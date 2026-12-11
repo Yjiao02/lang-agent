@@ -30,9 +30,9 @@ class FieldSessionServiceTest {
     void topicInferenceConfirmBuildThenAsk() {
         FieldSearch search = (topic, yearFrom, cursor, perPage) -> new FieldPage(List.of(
                 new FieldPaper("W1", "10.1/a", "Paper A", 2020, 5, "JACS",
-                        List.of("A. Author"), "abstract", "https://oa/a", List.of("W2")),
+                        List.of("A. Author"), "abstract", "https://oa/a", "", List.of("W2")),
                 new FieldPaper("W2", "10.1/b", "Paper B", 2019, 7, "JACS",
-                        List.of("B. Author"), "abstract", "", List.of())
+                        List.of("B. Author"), "abstract", "", "", List.of())
         ), null, 2);
 
         JsonFileKgStore biblio = new JsonFileKgStore(tempDir.resolve("biblio.json"));
