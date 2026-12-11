@@ -54,7 +54,7 @@ class FieldSessionServiceTest {
 
         FieldSessionService service = new FieldSessionService(inference, assistant, fieldService,
                 new OpenAlexClient(""), new PdfPageLoader(),
-                new JsonExtractor(new ObjectMapper()), props);
+                new JsonExtractor(new ObjectMapper()), props, new KgStores(biblio, chem));
 
         FieldSession session = service.fromTopic("suzuki", 10, 2015);
         assertEquals(2, session.candidates().size());
@@ -66,5 +66,12 @@ class FieldSessionServiceTest {
         assertTrue(((Number) session.summary().get("papers")).intValue() == 2);
 
         assertEquals("answer", service.ask(session.id(), "what methods?"));
+
+        java.util.Map<String, Object> graph = service.graph(session.id());
+        assertEquals(2, ((java.util.List<?>) graph.get("nodes")).stream()
+                .filter(n -> "Paper".equals(((java.util.Map<?, ?>) n).get("label")))
+                .count() - 0);
+        assertTrue(((java.util.List<?>) graph.get("edges")).stream()
+                .anyMatch(e -> "CITES".equals(((java.util.Map<?, ?>) e).get("type"))));
     }
 }

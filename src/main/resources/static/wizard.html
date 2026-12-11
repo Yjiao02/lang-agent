@@ -178,6 +178,9 @@
         <div class="stat"><div class="v">${s.citationEdges ?? 0}</div><div class="k">引用边</div></div>
       </div>
       <div class="card"><b>主要期刊</b>${venues || '<p class="empty">无</p>'}</div>
+      <div class="row" style="margin:4px 0 10px;">
+        <a class="tab" href="/field-graph.html?session=${session.id}" target="_blank">打开知识图谱 ↗</a>
+      </div>
       <div class="card">
         <b>代表论文</b>
         ${(session.papers || []).slice(0, 10).map(p => `

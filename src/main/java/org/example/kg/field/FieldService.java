@@ -120,6 +120,8 @@ public class FieldService {
             props.put("year", paper.year());
             props.put("doi", paper.doi());
             props.put("field", topic);
+            props.put("citedBy", paper.citedBy());
+            props.put("hasAbstract", !paper.abstractText().isBlank());
             props.put("openalexId", paper.openalexId());
             if (!local) {
                 props.put("inCorpus", false);

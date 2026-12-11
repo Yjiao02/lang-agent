@@ -4,11 +4,15 @@ import com.fasterxml.jackson.databind.JsonNode;
 import org.example.kg.config.KgProperties;
 import org.example.kg.external.FieldPaper;
 import org.example.kg.external.OpenAlexClient;
+import org.example.kg.model.KgEdge;
+import org.example.kg.model.KgNode;
 import org.example.kg.llm.FieldAssistant;
 import org.example.kg.llm.FieldInferenceAgent;
 import org.example.kg.llm.JsonExtractor;
 import org.example.kg.model.PageText;
 import org.example.kg.parse.PdfPageLoader;
+import org.example.kg.store.KgStore;
+import org.example.kg.store.KgStores;
 import org.springframework.stereotype.Service;
 
 import java.nio.file.Files;
@@ -43,6 +47,8 @@ public class FieldSessionService {
     private final PdfPageLoader pdfLoader;
     private final JsonExtractor json;
     private final KgProperties props;
+    private final KgStore biblio;
+    private final KgStore chem;
     private final Map<String, FieldSession> sessions = new ConcurrentHashMap<>();
 
     public FieldSessionService(FieldInferenceAgent inference,
@@ -51,7 +57,8 @@ public class FieldSessionService {
                                OpenAlexClient openAlex,
                                PdfPageLoader pdfLoader,
                                JsonExtractor json,
-                               KgProperties props) {
+                               KgProperties props,
+                               KgStores stores) {
         this.inference = inference;
         this.assistant = assistant;
         this.fieldService = fieldService;
@@ -59,6 +66,8 @@ public class FieldSessionService {
         this.pdfLoader = pdfLoader;
         this.json = json;
         this.props = props;
+        this.biblio = stores.biblio();
+        this.chem = stores.chem();
     }
 
     public FieldSession fromTopic(String topic, int maxPapers, Integer yearFrom) {
@@ -124,6 +133,105 @@ public class FieldSessionService {
             return "领域尚未构建完成（当前状态：" + session.status() + "）。";
         }
         return assistant.chat(context(session) + "\n\n[QUESTION]\n" + question);
+    }
+
+    /**
+     * Field subgraph: the collected papers, their venues, shared authors
+     * (>= 2 papers in the set) and citation edges inside the set. Papers that
+     * also exist in the chemistry graph are marked hasFullText so the viewer
+     * can show which nodes have experiment-level depth.
+     */
+    public Map<String, Object> graph(String id) {
+        FieldSession session = require(id);
+        List<String> paperIds = session.papers().stream()
+                .map(p -> String.valueOf(p.get("paperId")))
+                .filter(pid -> biblio.node("Paper|" + pid).isPresent())
+                .limit(300)
+                .toList();
+        java.util.Set<String> idSet = new java.util.LinkedHashSet<>(paperIds);
+
+        Map<String, Integer> authorPapers = new java.util.LinkedHashMap<>();
+        for (String pid : paperIds) {
+            for (KgEdge edge : biblio.edgesFrom("Paper|" + pid)) {
+                if (edge.type().equals("AUTHORED_BY")) {
+                    authorPapers.merge(edge.toId(), 1, Integer::sum);
+                }
+            }
+        }
+
+        Map<String, Map<String, Object>> nodes = new java.util.LinkedHashMap<>();
+        java.util.Set<String> edges = new java.util.LinkedHashSet<>();
+        List<Map<String, Object>> edgeRows = new ArrayList<>();
+
+        for (String pid : paperIds) {
+            String paperNodeId = "Paper|" + pid;
+            KgNode paper = biblio.node(paperNodeId).orElse(null);
+            if (paper == null) {
+                continue;
+            }
+            Map<String, Object> props = new java.util.LinkedHashMap<>(paper.props());
+            props.put("hasFullText", chem.node(paperNodeId).isPresent());
+            nodes.putIfAbsent(paperNodeId, nodeRow(paperNodeId, "Paper", paper.key(), props));
+
+            for (KgEdge edge : biblio.edgesFrom(paperNodeId)) {
+                switch (edge.type()) {
+                    case "PUBLISHED_IN" -> {
+                        biblio.node(edge.toId()).ifPresent(venue ->
+                                nodes.putIfAbsent(venue.id(), nodeRow(venue.id(), "Venue",
+                                        venue.key(), venue.props())));
+                        addEdge(edges, edgeRows, paperNodeId, edge.type(), edge.toId());
+                    }
+                    case "AUTHORED_BY" -> {
+                        if (authorPapers.getOrDefault(edge.toId(), 0) < 2) {
+                            continue;
+                        }
+                        biblio.node(edge.toId()).ifPresent(author ->
+                                nodes.putIfAbsent(author.id(), nodeRow(author.id(), "Author",
+                                        author.key(), author.props())));
+                        addEdge(edges, edgeRows, paperNodeId, edge.type(), edge.toId());
+                    }
+                    case "CITES" -> {
+                        String target = edge.toId().replace("Paper|", "");
+                        if (idSet.contains(target)) {
+                            addEdge(edges, edgeRows, paperNodeId, edge.type(), edge.toId());
+                        }
+                    }
+                    default -> {
+                    }
+                }
+            }
+        }
+
+        Map<String, Object> view = new java.util.LinkedHashMap<>();
+        view.put("sessionId", id);
+        view.put("topic", session.confirmedQuery());
+        view.put("seed", session.seedTitle());
+        view.put("nodes", new ArrayList<>(nodes.values()));
+        view.put("edges", edgeRows);
+        return view;
+    }
+
+    private static Map<String, Object> nodeRow(String id, String label, String key,
+                                               Map<String, Object> props) {
+        Map<String, Object> row = new java.util.LinkedHashMap<>();
+        row.put("id", id);
+        row.put("label", label);
+        row.put("key", key);
+        row.put("props", props);
+        return row;
+    }
+
+    private static void addEdge(java.util.Set<String> seen, List<Map<String, Object>> rows,
+                                String from, String type, String to) {
+        String key = from + "->" + type + "->" + to;
+        if (!seen.add(key)) {
+            return;
+        }
+        Map<String, Object> row = new java.util.LinkedHashMap<>();
+        row.put("from", from);
+        row.put("type", type);
+        row.put("to", to);
+        rows.add(row);
     }
 
     public Optional<FieldSession> find(String id) {

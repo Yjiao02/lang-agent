@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh">
+<head>
+  <meta charset="utf-8"/>
+  <title>领域知识图谱</title>
+  <script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; display: flex; height: 100vh; }
+    #side { width: 340px; padding: 12px; border-right: 1px solid #ddd; overflow: auto; }
+    #net { flex: 1; }
+    h3 { margin: 0 0 4px; font-size: 16px; }
+    .sub { color: #666; font-size: 12px; margin-bottom: 8px; }
+    .stats { background: #f6f6f6; border-radius: 6px; padding: 8px; font-size: 12px; margin-bottom: 10px; }
+    .legend span { display: inline-block; margin: 2px 8px 2px 0; font-size: 12px; }
+    .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; }
+    #detail { white-space: pre-wrap; font-size: 12px; background: #fafafa; padding: 8px;
+              border-radius: 6px; border: 1px solid #eee; min-height: 100px; }
+    a { color: #2f6fed; font-size: 12px; }
+    .warn { color: #b45309; font-size: 12px; }
+  </style>
+</head>
+<body>
+<div id="side">
+  <h3 id="title">领域知识图谱</h3>
+  <div class="sub" id="seed">加载中…</div>
+  <div class="stats" id="stats"></div>
+  <div class="legend">
+    <span><i class="dot" style="background:#2f6fed"></i>Paper（仅元数据）</span>
+    <span><i class="dot" style="background:#d4a017"></i>Paper（有全文/化学层）</span>
+    <span><i class="dot" style="background:#8e9aaf"></i>Author（≥2 篇）</span>
+    <span><i class="dot" style="background:#16a085"></i>Venue</span>
+  </div>
+  <p><a id="back" href="/wizard.html">← 返回向导</a> · <a href="/biblio.html">文献层全图</a></p>
+  <div class="warn" id="warn"></div>
+  <div id="detail">点击节点查看属性</div>
+</div>
+<div id="net"></div>
+<script>
+  const params = new URLSearchParams(location.search);
+  const sessionId = params.get("session");
+  let graph = { nodes: [], edges: [] };
+
+  async function load() {
+    if (!sessionId) {
+      document.getElementById("detail").textContent = "缺少 ?session= 参数";
+      return;
+    }
+    const [session, data] = await Promise.all([
+      fetch(`/kg/session/${sessionId}`).then(r => r.json()),
+      fetch(`/kg/session/${sessionId}/graph`).then(r => r.json())
+    ]);
+    if (session.error) {
+      document.getElementById("detail").textContent = session.error;
+      return;
+    }
+    graph = data;
+    document.getElementById("title").textContent = session.seedTitle || "领域知识图谱";
+    document.getElementById("seed").textContent =
+      "检索式：" + (data.topic || session.confirmedQuery || "");
+    const papers = data.nodes.filter(n => n.label === "Paper");
+    const withFull = papers.filter(n => n.props && n.props.hasFullText).length;
+    document.getElementById("stats").textContent =
+      `论文 ${papers.length} · 作者 ${data.nodes.filter(n => n.label === "Author").length} · ` +
+      `期刊 ${data.nodes.filter(n => n.label === "Venue").length} · 引用边 ` +
+      `${data.edges.filter(e => e.type === "CITES").length}`;
+    if (withFull === 0) {
+      document.getElementById("warn").textContent =
+        "当前领域内没有已入库全文，图谱只含元数据层。";
+    }
+    render();
+  }
+
+  function render() {
+    const degree = {};
+    graph.edges.forEach(e => {
+      degree[e.from] = (degree[e.from] || 0) + 1;
+      degree[e.to] = (degree[e.to] || 0) + 1;
+    });
+
+    const nodes = new vis.DataSet(graph.nodes.map(n => {
+      const fullText = n.label === "Paper" && n.props && n.props.hasFullText;
+      const cited = Number((n.props && n.props.citedBy) || 0);
+      const size = n.label === "Paper"
+        ? Math.min(34, 12 + Math.log1p(cited) * 2.2)
+        : n.label === "Venue" ? 14
+        : Math.min(22, 8 + (degree[n.id] || 0) * 1.5);
+      const color = n.label === "Paper"
+        ? (fullText ? "#d4a017" : "#2f6fed")
+        : n.label === "Author" ? "#8e9aaf" : "#16a085";
+      return {
+        id: n.id,
+        label: labelOf(n),
+        group: n.label,
+        size,
+        color,
+        font: { size: n.label === "Paper" ? 11 : 9 },
+        title: n.label + " · " + n.key
+      };
+    }));
+
+    const edges = new vis.DataSet(graph.edges.map((e, i) => ({
+      id: "e" + i, from: e.from, to: e.to,
+      label: e.type === "CITES" ? "" : e.type.replace("_", " "),
+      arrows: "to",
+      font: { size: 7, align: "middle", color: "#aaa" },
+      color: { color: e.type === "CITES" ? "#c7d2fe" : "#dddddd" },
+      dashes: e.type !== "CITES"
+    })));
+
+    const network = new vis.Network(document.getElementById("net"), { nodes, edges }, {
+      physics: {
+        stabilization: { iterations: 220 },
+        barnesHut: { gravitationalConstant: -12000, springLength: 150 }
+      },
+      interaction: { hover: true }
+    });
+    network.on("click", p => {
+      if (!p.nodes.length) return;
+      const node = graph.nodes.find(n => n.id === p.nodes[0]);
+      document.getElementById("detail").textContent =
+        node.label + "  " + node.key + "\n\n" + JSON.stringify(node.props, null, 2);
+    });
+  }
+
+  function labelOf(n) {
+    const p = n.props || {};
+    if (n.label === "Paper") {
+      const title = p.title || n.key;
+      return title.length > 34 ? title.slice(0, 33) + "…" : title;
+    }
+    return p.name || n.key;
+  }
+
+  load();
+</script>
+</body>
+</html>

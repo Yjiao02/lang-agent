@@ -293,4 +293,8 @@ public class KgController {
                                           @RequestParam String question) {
         return Map.of("answer", fieldSessions.ask(id, question));
     }
+    @GetMapping("/session/{id}/graph")
+    public Map<String, Object> sessionGraph(@PathVariable String id) {
+        return fieldSessions.graph(id);
+    }
 }
