@@ -44,20 +44,17 @@ public class AuthRegistry {
     }
 
     private final String openAlexKey;
-    private final String semanticScholarKey;
     private final String elsevierKey;
     private final String elsevierInstToken;
     private final String wileyTdmToken;
     private final String crossrefMailto;
 
     public AuthRegistry(@Value("${kg.openalex-key:}") String openAlexKey,
-                        @Value("${kg.semantic-scholar-key:}") String semanticScholarKey,
                         @Value("${kg.elsevier-api-key:}") String elsevierKey,
                         @Value("${kg.elsevier-inst-token:}") String elsevierInstToken,
                         @Value("${kg.wiley-tdm-token:}") String wileyTdmToken,
                         @Value("${kg.crossref-mailto:}") String crossrefMailto) {
         this.openAlexKey = openAlexKey == null ? "" : openAlexKey.trim();
-        this.semanticScholarKey = semanticScholarKey == null ? "" : semanticScholarKey.trim();
         this.elsevierKey = elsevierKey == null ? "" : elsevierKey.trim();
         this.elsevierInstToken = elsevierInstToken == null ? "" : elsevierInstToken.trim();
         this.wileyTdmToken = wileyTdmToken == null ? "" : wileyTdmToken.trim();
@@ -72,9 +69,6 @@ public class AuthRegistry {
                 openAlexKey.isBlank()
                         ? "未配置 OPENALEX_KEY；无 key 时按 IP 共享日额度"
                         : "已配置，额度独立"));
-        list.add(new Status("semantic_scholar", "Semantic Scholar", "METADATA",
-                !semanticScholarKey.isBlank(),
-                semanticScholarKey.isBlank() ? "未配置 S2_API_KEY；无 key 时限流" : "已配置"));
         list.add(new Status("crossref", "Crossref", "METADATA", !crossrefMailto.isBlank(),
                 crossrefMailto.isBlank() ? "未配置 CROSSREF_MAILTO（仅影响 polite pool）" : "已配置"));
         list.add(new Status("elsevier", "Elsevier TDM", "FULLTEXT", !elsevierKey.isBlank(),
@@ -109,11 +103,5 @@ public class AuthRegistry {
                     "https://api.wiley.com/onlinelibrary/tdm/v1/articles/{doi}", headers));
         }
         return providers;
-    }
-
-    /** Whether a source name is configured; used for gating messages. */
-    public boolean configured(String key) {
-        return statuses().stream()
-                .anyMatch(status -> status.key().equals(key) && status.configured());
     }
 }

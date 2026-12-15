@@ -9,8 +9,7 @@ public record KgProperties(
         String chemStorePath,
         String cachePath,
         String goldPath,
-        Integer maxPages,
-        Double minConfidence
+        Integer maxPages
 ) {
 
     public String literaturePath() {
@@ -39,7 +38,4 @@ public record KgProperties(
         return maxPages == null ? 10 : maxPages;
     }
 
-    public Double minConfidence() {
-        return minConfidence == null ? 0.5 : minConfidence;
-    }
 }

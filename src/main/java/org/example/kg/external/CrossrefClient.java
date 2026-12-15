@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -29,6 +30,11 @@ public class CrossrefClient implements LiteratureSearch {
 
     private final RestClient http = RestClient.builder().baseUrl("https://api.crossref.org").build();
     private final ObjectMapper mapper = new ObjectMapper();
+    private final String mailto;
+
+    public CrossrefClient(@Value("${kg.crossref-mailto:}") String mailto) {
+        this.mailto = mailto == null ? "" : mailto.trim();
+    }
 
     @Override
     public int order() {
@@ -50,12 +56,17 @@ public class CrossrefClient implements LiteratureSearch {
         }
         try {
             JsonNode root = http.get()
-                    .uri(builder -> builder.path("/works")
-                            .queryParam("query", query)
-                            .queryParam("rows", Math.min(limit, 20))
-                            .queryParam("select", "DOI,title,author,issued,container-title,"
-                                    + "is-referenced-by-count,abstract")
-                            .build())
+                    .uri(builder -> {
+                        builder.path("/works")
+                                .queryParam("query", query)
+                                .queryParam("rows", Math.min(limit, 20))
+                                .queryParam("select", "DOI,title,author,issued,container-title,"
+                                        + "is-referenced-by-count,abstract");
+                        if (!mailto.isBlank()) {
+                            builder.queryParam("mailto", mailto);
+                        }
+                        return builder.build();
+                    })
                     .retrieve()
                     .body(JsonNode.class);
             List<LiteratureWork> works = new ArrayList<>();

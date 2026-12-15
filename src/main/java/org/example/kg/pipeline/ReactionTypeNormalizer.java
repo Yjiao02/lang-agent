@@ -4,7 +4,6 @@ import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -107,10 +106,5 @@ public class ReactionTypeNormalizer {
             throw new IllegalStateException("cannot read /kg/reaction-families.csv", e);
         }
         return loaded;
-    }
-
-    /** Visible for tests. */
-    List<String> patterns() {
-        return new ArrayList<>(families.keySet());
     }
 }

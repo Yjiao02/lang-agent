@@ -1,6 +1,5 @@
 package org.example.kg.field;
 
-import org.example.kg.external.FieldPaper;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -140,9 +139,5 @@ public class FieldSession {
             view.put("error", error);
         }
         return view;
-    }
-
-    public static FieldCandidate candidateFrom(FieldPaper paper) {
-        return new FieldCandidate(paper.title(), paper.title(), "seed paper", 1.0);
     }
 }

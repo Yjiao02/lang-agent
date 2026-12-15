@@ -42,6 +42,7 @@
     <button onclick="downloadOA()">获取全文（OA + TDM，≤10）</button>
     <button class="ghost" onclick="showList()">待下载清单</button>
     <button class="ghost" onclick="ingest()">用已下载 PDF 建化学层</button>
+    <button class="ghost" onclick="showTexts()">已存全文</button>
   </div>
   <div id="auth" style="margin:4px 0 6px;"></div>
   <div id="ingestMsg" style="font-size:11px;color:#374151;"></div>
@@ -174,6 +175,14 @@
     msg.textContent = data.jobId
       ? `入库任务 ${data.jobId}，目录 ${data.dir}（完成后刷新图谱）`
       : JSON.stringify(data);
+  }
+
+  async function showTexts() {
+    const data = await fetch("/kg/web/texts").then(r => r.json());
+    const box = document.getElementById("dl");
+    box.textContent = (data.files || []).map(f =>
+      `${f.file}  ${f.bytes} B  ${f.modified || ""}`).join("
+") || "暂无已存全文";
   }
 
   async function downloadOA() {

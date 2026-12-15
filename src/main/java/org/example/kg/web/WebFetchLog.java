@@ -11,7 +11,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -122,10 +121,5 @@ public class WebFetchLog {
         } catch (Exception e) {
             log.warn("cannot read fetch log: {}", e.getMessage());
         }
-    }
-
-    /** Visible for tests. */
-    List<Map<String, Object>> all() {
-        return new ArrayList<>(latest.values());
     }
 }

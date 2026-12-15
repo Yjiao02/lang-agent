@@ -21,7 +21,7 @@ class LlmExtractionClientTest {
         return new KgProperties("literature",
                 tempDir.resolve("biblio.json").toString(),
                 tempDir.resolve("chem.json").toString(),
-                tempDir.toString(), "data/gold/experiments.jsonl", 10, 0.5);
+                tempDir.toString(), "data/gold/experiments.jsonl", 10);
     }
 
     @Test
