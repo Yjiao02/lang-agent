@@ -134,10 +134,16 @@ public class FieldSession {
         view.put("confirmedQuery", confirmedQuery);
         view.put("summary", summary);
         view.put("paperCount", papers.size());
-        view.put("papers", papers.stream().limit(50).toList());
+        view.put("papers", papers.stream().limit(50).map(FieldSession::withoutAbstract).toList());
         if (error != null) {
             view.put("error", error);
         }
         return view;
+    }
+
+    private static Map<String, Object> withoutAbstract(Map<String, Object> paper) {
+        Map<String, Object> row = new LinkedHashMap<>(paper);
+        row.remove("abstract");
+        return row;
     }
 }

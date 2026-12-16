@@ -37,6 +37,7 @@ public class FieldService {
 
     private static final Path DIR = Path.of("data/kg/field");
     private static final int PAGE_SIZE = 200;
+    private static final int MAX_STORED_ABSTRACT_CHARS = 6000;
 
     private final FieldSearch search;
     private final KgStore biblio;
@@ -57,6 +58,14 @@ public class FieldService {
     }
 
     public Map<String, Object> build(String topic, int maxPapers, Integer yearFrom) {
+        return buildResult(topic, maxPapers, yearFrom).summary();
+    }
+
+    /**
+     * Same work as {@link #build}, but also returns the exact paper rows for
+     * this build so concurrent sessions never read another topic's last result.
+     */
+    public FieldBuildResult buildResult(String topic, int maxPapers, Integer yearFrom) {
         List<FieldPaper> papers = new ArrayList<>();
         Map<String, FieldPaper> unique = new LinkedHashMap<>();
         String cursor = "*";
@@ -84,10 +93,11 @@ public class FieldService {
         biblio.upsert(batch);
 
         Map<String, Object> summary = summarize(topic, yearFrom, papers, total, batch);
-        writeManifest(topic, summary, papers);
-        lastPapers = papers.stream().map(this::paperRow).toList();
+        List<Map<String, Object>> rows = papers.stream().map(this::paperRow).toList();
+        writeManifest(topic, summary, rows);
+        lastPapers = rows;
         lastTopic = topic;
-        return summary;
+        return new FieldBuildResult(summary, rows);
     }
 
     public Map<String, Object> papers(int limit) {
@@ -110,6 +120,8 @@ public class FieldService {
 
         Set<String> seenVenues = new LinkedHashSet<>();
         Set<String> seenAuthors = new LinkedHashSet<>();
+        String topicKey = NameNormalizer.key("topic", topic);
+        nodes.add(KgNode.of("Topic", topicKey, Map.of("name", topic)));
         int citationEdges = 0;
 
         for (FieldPaper paper : papers) {
@@ -123,13 +135,21 @@ public class FieldService {
             props.put("citedBy", paper.citedBy());
             props.put("hasAbstract", !paper.abstractText().isBlank());
             props.put("openalexId", paper.openalexId());
+            props.put("authors", paper.authors().stream().limit(20).toList());
             if (!local) {
                 props.put("inCorpus", false);
+            }
+            if (!paper.abstractText().isBlank()) {
+                props.put("abstract", truncate(paper.abstractText(), MAX_STORED_ABSTRACT_CHARS));
             }
             if (!paper.oaUrl().isBlank()) {
                 props.put("oaUrl", paper.oaUrl());
             }
+            if (!paper.pdfUrl().isBlank()) {
+                props.put("pdfUrl", paper.pdfUrl());
+            }
             nodes.add(KgNode.of("Paper", key, props));
+            edges.add(KgEdge.of("Paper|" + key, "IN_FIELD", "Topic|" + topicKey));
 
             if (!paper.venue().isBlank()) {
                 String venueKey = NameNormalizer.key("venue", paper.venue());
@@ -202,11 +222,12 @@ public class FieldService {
         return summary;
     }
 
-    private void writeManifest(String topic, Map<String, Object> summary, List<FieldPaper> papers) {
+    private void writeManifest(String topic, Map<String, Object> summary,
+                               List<Map<String, Object>> papers) {
         try {
             Files.createDirectories(dir);
             Map<String, Object> manifest = new LinkedHashMap<>(summary);
-            manifest.put("items", papers.stream().map(this::paperRow).toList());
+            manifest.put("items", papers);
             Path file = dir.resolve(slug(topic) + ".json");
             mapper.writerWithDefaultPrettyPrinter().writeValue(file.toFile(), manifest);
             summary.put("manifest", file.toString());
@@ -228,7 +249,17 @@ public class FieldService {
         row.put("oaUrl", paper.oaUrl());
         row.put("pdfUrl", paper.pdfUrl());
         row.put("hasAbstract", !paper.abstractText().isBlank());
+        if (!paper.abstractText().isBlank()) {
+            row.put("abstract", truncate(paper.abstractText(), MAX_STORED_ABSTRACT_CHARS));
+        }
         return row;
+    }
+
+    private static String truncate(String text, int maxChars) {
+        if (text == null || text.length() <= maxChars) {
+            return text == null ? "" : text;
+        }
+        return text.substring(0, maxChars);
     }
 
     private static String paperKey(FieldPaper paper) {
@@ -245,5 +276,13 @@ public class FieldService {
             base = base.substring(0, 40);
         }
         return base.isBlank() ? "field" : base;
+    }
+
+    public record FieldBuildResult(Map<String, Object> summary,
+                                   List<Map<String, Object>> papers) {
+
+        public FieldBuildResult {
+            papers = List.copyOf(papers);
+        }
     }
 }

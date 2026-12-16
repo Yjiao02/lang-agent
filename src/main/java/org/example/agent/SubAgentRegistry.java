@@ -36,9 +36,7 @@ public class SubAgentRegistry {
 
     @PostConstruct
     void init(){
-        register("research", "you are a research assistant..."/*view resources/prompts/subagent/research.md*/);
         register("writer", "you are a professional writing assistant..."/*view resources/prompts/subagent/writer.md*/);
-        //phase 3: use knowledge search tool: .tools(newKnowledgeSearchTool(...))
     }
     private void register(String name, String systemPrompt){
         DelegateAgent agent = AiServices.builder(DelegateAgent.class)

@@ -62,3 +62,44 @@ kg:
   elsevier-api-key: ${ELSEVIER_API_KEY:}
   elsevier-inst-token: ${ELSEVIER_INST_TOKEN:}
   wiley-tdm-token: ${WILEY_TDM_TOKEN:}
+
+# Optional capability descriptors visible to the goal planner. Reaxys,
+# SciFinder, OpenAlex, and a browser are all replaceable examples: register a
+# new CapabilityProvider when a real tool pack is available. Login cookies and
+# database passwords must stay in the user-controlled external tool/browser.
+agent:
+  external-capabilities:
+    - id: external.authenticated_browser_research
+      name: Authenticated browser research
+      category: EXTERNAL_RESEARCH
+      description: Use a user-authenticated browser session to read pages and extract user-visible records without storing credentials in this application.
+      tool-names:
+        - browser.read
+        - browser.run
+      inputs:
+        - goal
+        - allowedDomains
+        - outputSchema
+      outputs:
+        - structuredRecords
+        - sourceProvenance
+      access-mode: USER_AUTHENTICATED_BROWSER_SESSION
+      side-effects: false
+      available: false
+      availability-note: Requires an external browser bridge/tool pack; unavailable when only the Java backend is running.
+    - id: external.licensed_database_api
+      name: Licensed database API or export
+      category: EXTERNAL_RESEARCH
+      description: Query a subscribed scientific database through an official API or user-approved export.
+      tool-names:
+        - licensedDatabase.query
+      inputs:
+        - query
+        - requestedFields
+      outputs:
+        - records
+        - provenance
+      access-mode: INSTITUTIONAL_LICENSE
+      side-effects: false
+      available: false
+      availability-note: Requires an official API/token and license terms that permit the requested use; register a concrete tool pack to enable.

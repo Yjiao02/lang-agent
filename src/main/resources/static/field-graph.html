@@ -34,6 +34,10 @@
     <span><i class="dot" style="background:#d4a017"></i>Paper（有全文/化学层）</span>
     <span><i class="dot" style="background:#8e9aaf"></i>Author（≥2 篇）</span>
     <span><i class="dot" style="background:#16a085"></i>Venue</span>
+    <span><i class="dot" style="background:#e11d48"></i>Topic</span>
+    <span><i class="dot" style="background:#7c3aed"></i>Experiment</span>
+    <span><i class="dot" style="background:#d97706"></i>Contribution / Concept</span>
+    <span><i class="dot" style="background:#0ea5e9"></i>Molecule / ReactionType</span>
   </div>
   <p><a id="back" href="/wizard.html">← 返回向导</a> · <a href="/biblio.html">文献层全图</a></p>
   <div class="warn" id="warn"></div>
@@ -95,13 +99,20 @@
     const nodes = new vis.DataSet(graph.nodes.map(n => {
       const fullText = n.label === "Paper" && n.props && n.props.hasFullText;
       const cited = Number((n.props && n.props.citedBy) || 0);
-      const size = n.label === "Paper"
+      const colors = {
+        Author: "#8e9aaf", Venue: "#16a085", Topic: "#e11d48",
+        Experiment: "#7c3aed", Contribution: "#d97706", Concept: "#4f46e5",
+        Method: "#2563eb", Problem: "#dc2626", Technique: "#0d9488",
+        Molecule: "#0ea5e9", ReactionType: "#ea580c", Evidence: "#64748b"
+      };
+      const size = n.label === "Topic" ? 24
+        : n.label === "Paper"
         ? Math.min(34, 12 + Math.log1p(cited) * 2.2)
         : n.label === "Venue" ? 14
         : Math.min(22, 8 + (degree[n.id] || 0) * 1.5);
       const color = n.label === "Paper"
         ? (fullText ? "#d4a017" : "#2f6fed")
-        : n.label === "Author" ? "#8e9aaf" : "#16a085";
+        : (colors[n.label] || "#8b5cf6");
       return {
         id: n.id,
         label: labelOf(n),
@@ -143,7 +154,8 @@
       const title = p.title || n.key;
       return title.length > 34 ? title.slice(0, 33) + "…" : title;
     }
-    return p.name || n.key;
+    const text = p.name || p.title || p.statement || n.key;
+    return text.length > 28 ? text.slice(0, 27) + "…" : text;
   }
 
   async function loadFailures() {

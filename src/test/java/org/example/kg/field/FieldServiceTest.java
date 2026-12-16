@@ -3,6 +3,7 @@ package org.example.kg.field;
 import org.example.kg.external.FieldPage;
 import org.example.kg.external.FieldPaper;
 import org.example.kg.external.FieldSearch;
+import org.example.kg.model.KgNode;
 import org.example.kg.store.JsonFileKgStore;
 import org.example.kg.store.KgStores;
 import org.junit.jupiter.api.Test;
@@ -45,6 +46,13 @@ class FieldServiceTest {
                 biblio.node("Paper|doi:10.1/a").orElseThrow().props().get("inCorpus")));
         assertTrue(biblio.edges().stream().anyMatch(e -> e.type().equals("CITES")));
         assertTrue(Files.exists(tempDir.resolve("field/suzuki.json")));
+        KgNode paper = biblio.node("Paper|doi:10.1/a").orElseThrow();
+        assertEquals("abstract", paper.props().get("abstract"));
+        assertTrue(biblio.node("Topic|topic:suzuki").isPresent());
+        assertTrue(biblio.edges().stream().anyMatch(e ->
+                e.type().equals("IN_FIELD")
+                        && e.fromId().equals("Paper|doi:10.1/a")
+                        && e.toId().equals("Topic|topic:suzuki")));
 
         Map<String, Object> papers = service.papers(10);
         assertEquals(2, papers.get("count"));

@@ -39,11 +39,11 @@ public class AgentTools {
     @Tool(
             name = "subagent",
             value = {"Delegate independent sub-tasks to the designated sub-agent for processing",
-                    "Available sub-agents: research(research and data organization), writer(writing and polishing)"}
+                    "Available sub-agents: writer(writing and polishing)"}
     )
     public String delegateToSubAgent(
             @ToolMemoryId Object sessionId,
-            @P("The name of the sub-agent can only be research or writer") String name,
+            @P("The name of the sub-agent can only be writer") String name,
             @P("The description of the task to be delegated should be complete and specific") String task
     ){return subAgentRegistry.delegate((String) sessionId, name, task);}
 
